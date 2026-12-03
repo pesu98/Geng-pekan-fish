@@ -1,0 +1,180 @@
+# Auto-fisher for Geng Pekan (Pancing Dasar)
+
+A small Windows desktop app that watches the game in Chrome, reads the HUD from
+screen pixels, and plays the bottom-fishing loop with normal keyboard/mouse input
+(Space, F, W, S, A, D, E and mouse clicks on the game's own buttons). When the basket
+is full it sails to the port, sells the catch, fills the tank, sails back and carries on.
+
+## Install
+
+Windows, Python 3.10 or newer, Chrome.
+
+    pip install -r requirements.txt
+
+`config.json` (your settings) is created on first run and is not part of the repo.
+
+## Run
+
+    python autofish.py --dry-run    # watch only: shows what it sees, sends nothing
+    python autofish.py              # real run
+    python autofish.py check        # save check.png = exactly what the bot is looking at
+    python selftest.py              # offline tests against saved frames in samples/
+
+1. Open the game in Chrome, go fishing, pick **Pancing Dasar**, reach the
+   "Tahan untuk turunkan tali ke dasar" prompt.
+2. Start the app. Keep its small window off the game picture.
+3. Click the game once, press **F8** to start / pause. **F9** quits.
+
+The bot only sends input while the Chrome window titled "Geng Pekan" is the
+active window, and it releases Space the moment you pause or switch away.
+
+## What it reads and does
+
+| On screen                               | Action                                        |
+|-----------------------------------------|-----------------------------------------------|
+| Yellow hook marker on the depth gauge   | Hold Space until the marker stops moving, or until `target_depth_m` |
+| Gold **SENTAP!** ring                   | Tap Space once                                |
+| Tension dial, fill arc green/blue/white | Hold Space (reel)                             |
+| Tension dial, fill arc amber/red        | Release until the needle drops back           |
+| Gold **TEKAN** arrow, left or right     | Hold A (arrow left) / D (arrow right) while it shows |
+| Special-move card (symbol in a ring)    | Do what the symbol says once its timer starts - see below |
+| Orange **HENTAK!** button (energy full) | Press E (hard snap)                           |
+| Reeling with the needle low in the green | Press W every 0.8 s (pumps the fish up faster) |
+| Needle in the red                       | Let go and press S (not seen live yet)        |
+| Teal landing-net ring (SAUK)            | Press F                                       |
+| Line snagged (gold **Kendurkan** under teal **Putuskan tali**) | Click Kendurkan, wait ~1.1 s, click Sentap; repeat until free |
+| Cream "Simpan dalam peti" button        | Click it once, then wait for the fishing screen |
+| "Peti ais penuh" card (basket full)     | Port run: sell, refuel, sail back - see below  |
+
+### Special-move cards
+
+The card at the bottom first shows a warning (ring full), then the move runs
+(ring drains). The bot reads the symbol and answers once the ring starts to drain:
+
+| Symbol / label            | Answer                                  | Checked on the live game |
+|---------------------------|-----------------------------------------|--------------------------|
+| LERET ATAS (swipe up)     | W every 0.22 s                          | yes - "Cabut dari Lubang", 3 presses, result "Padu!" |
+| LERET BAWAH (swipe down)  | S about every 1.3 s                     | no  |
+| TARIK KIRI / TARIK KANAN  | hold A / D                              | no  |
+| TEKAN!                    | let go, then one tap of Space           | no  |
+| TAHAN / LEPAS             | hold / release Space                    | no  |
+| CANTIK, KEKALKAN          | normal tension control                  | no  |
+
+The "no" rows are recognised from the game's own symbol shapes (`glyphs.npz`)
+and answered the way the game describes them, but no fish has shown them to the
+bot yet - watch the first time one appears. Set `use_prompts` to `false` to
+turn all of this (arrows and cards) off.
+
+### Snagged line ("Tersangkut")
+
+The line can only snag while the bait rests within 0.5 m of the seabed. The game
+wants the line slackened (Kendurkan), the hook left to drop for 0.7-1.7 s, then a
+snap (Sentap); each snap frees it with roughly a 1-in-3 chance and a miss strains
+the line, so about three misses in a row break it. The bot never uses "Putuskan
+tali". If the line does break, the game opens its re-rig panel, which the bot does
+not play - it stops after 30 s of not recognising the screen.
+
+To avoid snags altogether set `target_depth_m` a couple of metres above the seabed
+(e.g. `57` on a 60 m spot). `free_snag: false` makes the bot stop and beep instead
+of freeing the line itself.
+
+### Basket full: the port run
+
+When the "Peti ais penuh" card comes up the bot leaves the rod and works through the
+game's own screens. It does not follow a fixed script: on every frame it recognises
+which screen is up and does the next thing for that screen.
+
+| Screen                                         | What the bot does                           |
+|------------------------------------------------|---------------------------------------------|
+| "Peti ais penuh" card                          | **Ke pelabuhan** (the game swaps the new fish in if it is worth more than the cheapest one, otherwise lets it go) |
+| "Peti penuh" dialog on the sea map             | **Belayar ke Kuala Pusaka**                 |
+| Sea map, boat moving ("Berhenti" button is up) | waits                                       |
+| Sea map, stopped at the port                   | **Masuk pelabuhan**                         |
+| Port panel                                     | Jual tab > **Jual semua**, Minyak tab > **Isi penuh**, then **Belayar** |
+| Sea map again                                  | clicks the small map (top right)            |
+| "Peta Laut Pusaka" big map                     | clicks the fishing spot (`spot_xy`, Laut Dalam by default) |
+| Sea map, stopped at a fishing spot             | **Pancing di sini**                         |
+| "Nak pancing macam mana?" panel                | Pancing Dasar, the bait you chose, **Mula memancing** |
+| "Minyak habis" dialog (tank ran dry, the game towed the boat) | **Tutup**, then to the port for fuel first |
+
+A whole run takes about a minute. It also picks up half-way: press F8 on the sea map,
+in the port or on the setup panel and it carries on from that screen.
+
+Good to know:
+
+- "Jual semua" sells **everything** in the basket, rare fish included.
+- "Isi penuh" costs a few Dinar each visit (14 Dinar for 90 L when it was tested).
+  Without it the tank runs dry after a trip or two and the game tows the boat for a fee.
+- If the bait you chose is not on the list it takes the other one (Kepala Ayam /
+  Kembung Hidup); if neither is there it stops and beeps.
+- The buttons are recognised by their text (`labels.npz`), so the wrong button is not
+  pressed when the game shows something else - the bot waits, and stops with a beep
+  after 90 s without progress (`trip_timeout_s`) or after four clicks that change nothing.
+- **Stop after N fish** still applies: with N = 59 on a 59-fish basket the bot stops
+  just before the basket is full. Use 0 for an endless loop.
+- Checked on the live game: tow dialog, sail to the port, empty-basket panel, fill-up,
+  sail back, setup panel, fishing again. Read from saved frames only (basket was not
+  full during the test): the first two clicks, "Ke pelabuhan" and "Belayar ke ...", and
+  the "Jual semua" button.
+
+Untick "Basket full: sell at the port..." to get the old behaviour: stop with a beep and
+leave the card to you.
+
+It stops by itself (with a beep):
+
+- A catch card is already open when you press F8 (it did not see the fight, so
+  it will not guess which button to press).
+- After its one click on "Simpan dalam peti" a screen it does not know stays up for
+  5 s (`keep_timeout_s`).
+- No bite for 5 minutes, or the screen is not recognised for 30 seconds (a popup
+  or menu needs you).
+
+## Settings
+
+The control window has the everyday ones: **Stop bait at** (depth in metres, 0 = off),
+**Seabed** (the second number on the game's depth gauge), **Stop after** N fish, the
+port run (**Basket full: sell at the port...**, **fill the tank there**, and the **bait**
+to pick when fishing starts again), and under **More settings** a tick box for each
+other behaviour. A change takes effect at once,
+also while the bot is running, and is saved to `config.json`; a value that cannot be
+used turns red and is ignored. Clicking the window takes focus away from the game, so
+the bot waits until you click the game again.
+
+The same settings by their `config.json` names (the file also holds the rarely
+changed timings):
+
+- `target_depth_m` - stop the bait at this depth, e.g. `30` (`0` = off). The bot
+  lets go of Space when the hook marker reaches that depth; on the live game it
+  landed within 1 m. If the reel stops by itself before the target it presses once more.
+- `seabed_m` - the second number on the depth gauge ("30 / 60 m" -> `60`). The bot
+  cannot read that number, so change it when you fish a spot with a different depth.
+- `lower_to_bottom` - (used when `target_depth_m` is 0) `false` stops where the reel stops (digital stop or seabed);
+  `true` presses a second time to go all the way down.
+- `release_on_amber` - `true` lets go in the amber zone, `false` only in the red.
+- `resume_tension` - how far the needle must fall before reeling again (0-1).
+- `free_snag` - free a snagged line with Kendurkan + Sentap (`true`).
+- `use_prompts` - answer TEKAN arrows and special-move cards (`true`).
+- `use_hentak` - press E when the HENTAK! button shows (`true`).
+- `pump_every_s` - seconds between W presses while reeling (`0.8`; `0` = never).
+- `ease_with_s` - press S when the needle is in the red (`true`).
+- `max_catches` - stop after N fish (0 = no limit).
+- `sell_when_full` - basket full: do the port run (`true`); `false` = stop and beep.
+- `refuel` - fill the tank at the port during that run (`true`).
+- `bait` - bait to pick on the setup panel: `"kepala"` (Kepala Ayam), `"kembung"`
+  (Kembung Hidup) or `""` to leave the game's choice alone.
+- `spot_xy` - where the fishing spot is on the "Peta Laut Pusaka" map, as fractions of
+  the game picture `[x, y]`; `null` = Laut Dalam `[0.4996, 0.2]`. Only in `config.json`:
+  to fish another spot, open that map, run `python autofish.py check`, and read the
+  spot's position off `check.png` (x / width, y / height).
+- `stage` - `[left, top, width, height]` in screen pixels, only if `check.png`
+  shows the auto-detected game box is off.
+
+## Files
+
+- `vision.py` - pixel detectors (pure functions on a numpy frame)
+- `glyphs.npz` - the eight card symbols, rendered from the game's SVG shapes
+- `labels.npz` - the button / bait names the port run recognises; `mklabels.py` cuts
+  them out of the `samples/trip_*.png` frames
+- `bot.py` - the decision logic
+- `winio.py` - window lookup, screen grab, key/mouse input (ctypes)
+- `autofish.py` - control window and main loop
