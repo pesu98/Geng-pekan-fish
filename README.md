@@ -45,9 +45,12 @@ Good to know:
 - When it starts, the bot sizes that window so the game picture is 1620 x 911 - the size
   the detectors were tuned at - whatever your screen is.
 - If you want to play by hand in that window, press Pause first.
-- Checked on this PC with another program in front: about 25-35 pictures a second, every
-  key and click arriving in the tab. Not yet checked: a real fishing session in this mode
-  (it needs your progress in that window first) - watch the first run.
+- **Open game window** also brings that window to the front when it is already running
+  (it is an ordinary Chrome window named "Geng Pekan"; it may sit behind your other windows).
+- Checked on this PC with another program in front: 10-25 pictures a second, each about
+  0.12 s old when the bot gets it (normal mode is quicker), keys arriving in the tab, and
+  real clicks on the title screen's buttons. Not yet checked: a real fishing session in
+  this mode (it needs your progress in that window first) - watch the first run.
 
 ## Run
 

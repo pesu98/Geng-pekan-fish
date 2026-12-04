@@ -34,6 +34,9 @@ KEYS = {                     # name -> (key, code, Windows virtual key)
 }
 
 
+STALE_S = 0.15            # a picture older than this is not "now"
+
+
 class Lost(Exception):
     """The connection to Chrome (or the game tab) is gone."""
 
@@ -148,6 +151,31 @@ def _endpoint(profile):
         return None
 
 
+def running_pid(profile=PROFILE):
+    """Process id of the bot's Chrome when it is running, else None (asks Chrome, attaches to nothing)."""
+    url = _endpoint(profile)
+    if not url:
+        return None
+    try:
+        ws = WebSocket(url, timeout=1.0)
+    except (OSError, Lost):
+        return None
+    try:
+        ws.send(json.dumps({"id": 1, "method": "SystemInfo.getProcessInfo"}))
+        end = time.monotonic() + 3.0
+        while True:
+            raw = ws.recv(end - time.monotonic())
+            if raw is None:
+                return 0
+            m = json.loads(raw)
+            if m.get("id") == 1:
+                return next((p["id"] for p in m.get("result", {}).get("processInfo", []) if p.get("type") == "browser"), 0)
+    except (OSError, Lost, ValueError):
+        return 0                                         # running, but it would not say which process
+    finally:
+        ws.close()
+
+
 def launch(profile=PROFILE, url=GAME_URL):
     """Start the bot's own Chrome window (does nothing to your normal Chrome)."""
     exe = find_chrome()
@@ -178,6 +206,7 @@ class Game:
         self.ids = itertools.count(1)
         self.frame = None            # latest decoded picture (RGB array)
         self.frame_at = 0.0          # when it arrived
+        self.shot_at = 0.0           # when Chrome drew the newest one (clock time)
         self.pending = None          # newest picture not decoded yet (base64 text)
         self.casting = False
         self.mouse = (0.0, 0.0)
@@ -278,6 +307,7 @@ class Game:
         if method == "Page.screencastFrame":
             p = m["params"]
             self.pending = p["data"]
+            self.shot_at = (p.get("metadata") or {}).get("timestamp") or time.time()   # when Chrome drew it
             self.frame_at = time.monotonic()
             self.send("Page.screencastFrameAck", {"sessionId": p["sessionId"]})
         elif method in ("Target.detachedFromTarget", "Target.targetDestroyed", "Inspector.detached"):
@@ -335,13 +365,16 @@ class Game:
             self.prepare()
         end = time.monotonic() + wait
         while True:                                      # read whatever has arrived, keep only the newest
-            raw = self.ws.recv(0.0 if self.pending is not None else max(0.0, end - time.monotonic()))
+            raw = self.ws.recv(0.0 if self._fresh() else max(0.0, end - time.monotonic()))
             if raw is None:
                 break
             self._event(json.loads(raw))
-        if self.pending is None and (self.frame is None or time.monotonic() - self.frame_at > 2.0):
-            # nothing is moving on the page (or the very first picture): ask for one
+        # Chrome sends the next picture only after the last one was received, so one that sat unread
+        # (the bot was busy, or the page stood still) shows the past: then take a new one outright
+        old = self.pending is not None and not self._fresh()
+        if old or (self.pending is None and (self.frame is None or time.monotonic() - self.frame_at > 2.0)):
             self.pending = self.call("Page.captureScreenshot", {"format": "png", "optimizeForSpeed": True})["data"]
+            self.shot_at = time.time()
             self.frame_at = time.monotonic()
         if self.pending is not None:
             from PIL import Image
@@ -350,6 +383,9 @@ class Game:
         if self.frame is None:
             raise Lost("no picture from the game tab")
         return self.frame
+
+    def _fresh(self):
+        return self.pending is not None and time.time() - self.shot_at < STALE_S
 
     # ---- input
     def key_event(self, name, down):

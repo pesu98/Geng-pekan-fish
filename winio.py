@@ -62,6 +62,10 @@ user32.SetPropW.argtypes = (wintypes.HWND, wintypes.LPCWSTR, wintypes.HANDLE)
 user32.GetPropW.argtypes = (wintypes.HWND, wintypes.LPCWSTR)
 user32.GetPropW.restype = wintypes.HANDLE
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                wintypes.UINT)
 BOT_MARK = "GengPekanAutofishBackground"      # set on the background mode's own Chrome window
 
 
@@ -111,6 +115,27 @@ def mark_windows(pid):
         return True
 
     user32.EnumWindows(WNDENUMPROC(each), 0)
+
+
+def show_windows(pid):
+    """Bring the Chrome windows of this process in front of the others (un-minimised). -> how many."""
+    shown = []
+
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) \
+                and _text(user32.GetClassNameW, hwnd).startswith("Chrome_WidgetWin") and _text(user32.GetWindowTextW, hwnd):
+            user32.SetPropW(hwnd, BOT_MARK, 1)
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, 9)               # SW_RESTORE
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)   # top of the pile, same place and size
+            user32.SetForegroundWindow(hwnd)             # Windows may refuse; the window then blinks in the taskbar
+            shown.append(hwnd)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(each), 0)
+    return len(shown)
 
 
 def find_game_window(title_part):

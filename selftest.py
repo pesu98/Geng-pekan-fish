@@ -244,6 +244,7 @@ TRIP_FRAMES = [   # sample, state, checks on the click points (key, x, y as stag
     ("trip_sea_spot", "SEA", [("go", 0.934, 0.952)], {"label": "pancing", "sailing": False}),
     ("trip_setup", "SETUP", [("start", 0.391, 0.911), ("tile", 0.359, 0.225)], {"tile_on": True, "bait_on": "kepala"}),
     ("trip_line", "LINE", [], {}),
+    ("title", "UNKNOWN", [], {}),          # the game's title screen: the gold logo is not a strike ring
 ]
 
 

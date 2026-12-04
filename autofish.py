@@ -103,15 +103,14 @@ class Background:
         self.why = "Connecting to the bot's Chrome window..."
 
     def open_window(self):
-        """Make sure the bot's Chrome window is running (for the 'Open game window' button)."""
-        if self.cdpio._endpoint(self.game.profile):
-            try:
-                self.cdpio.WebSocket(self.cdpio._endpoint(self.game.profile), timeout=1.0).close()
-                return "already open"
-            except (OSError, self.cdpio.Lost):
-                pass
-        self.cdpio.launch(self.game.profile)
-        return "opened"
+        """Show the bot's Chrome window: start it, or bring it in front when it is already running."""
+        pid = self.cdpio.running_pid(self.game.profile)
+        if pid is None:
+            self.cdpio.launch(self.game.profile)
+            return "opened"
+        if pid and winio.show_windows(pid):
+            return "already open - brought to the front"
+        return "already open - look for the Chrome window named 'Geng Pekan' in the taskbar"
 
     def frame(self, now):
         try:

@@ -85,6 +85,10 @@ def find_sentap(frame):
     total = int(m.sum())
     if total < m.size * 0.012:
         return False
+    edge = max(2, m.shape[0] // 8)
+    if total - int(m[edge:-edge, edge:-edge].sum()) > total * 0.15:
+        return False                       # the ring stands free in the middle; gold that runs out of the
+                                           # box is something else (the logo on the game's title screen)
     h2, w2 = m.shape[0] // 2, m.shape[1] // 2
     quads = [m[:h2, :w2].sum(), m[:h2, w2:].sum(), m[h2:, :w2].sum(), m[h2:, w2:].sum()]
     return min(quads) >= total * 0.08      # a ring is roughly symmetric
