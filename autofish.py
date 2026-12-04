@@ -24,6 +24,7 @@ from bot import Bot, Config, Stop
 
 HERE = Path(__file__).parent
 CONFIG_PATH = HERE / "config.json"
+STOPS_DIR = HERE / "stops"                # pictures of screens the bot could not read (newest 40 kept)
 LOG_PATH = HERE / "autofish.log"          # everything the log box shows, with the date (for a look afterwards)
 CONTROL_PATH = HERE / "control.txt"       # write "start" or "pause" into it: same as pressing the button
 
@@ -257,12 +258,26 @@ class Runner(threading.Thread):
         self.act = DryActions(self.game) if dry else KeyActions(self.game)
         self.bot = Bot(cfg, self.act, self.log)
         self.control_at = 0.0
+        self.unknown_shot = 0          # pictures kept of the screen it cannot read right now
         self.running = False
         self.quit = False
         self.status = ("Paused. Press Start - the game runs in the bot's own Chrome window." if background
                        else "Paused. Press F8 with the game in front.")
         self.reading = None
         self.fps = 0.0
+
+    def keep_picture(self, frame, tag):
+        """Save what the bot was looking at (stops/<tag>_<time>.png), for finding out afterwards why."""
+        if self.dry:
+            return
+        try:
+            from PIL import Image
+            STOPS_DIR.mkdir(exist_ok=True)
+            Image.fromarray(frame).save(STOPS_DIR / f"{tag}_{time.strftime('%m%d_%H%M%S')}.png")
+            for old in sorted(STOPS_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime)[:-40]:
+                old.unlink()
+        except OSError:
+            pass
 
     def log(self, msg):
         self.lines.append(f"{time.strftime('%H:%M:%S')}  {msg}")
@@ -331,11 +346,18 @@ class Runner(threading.Thread):
                 try:
                     self.bot.tick(r, t0)
                     self.status = self.bot.note
+                    since = self.bot.unknown_since     # unreadable for a while: keep a picture of it
+                    if since is None:
+                        self.unknown_shot = 0
+                    elif t0 - since >= (3.0, 12.0, 25.0, 1e9)[self.unknown_shot]:
+                        self.unknown_shot += 1
+                        self.keep_picture(frame, "unknown")
                 except Stop as e:
                     self.running = False
                     self.act.release_all()
                     self.status = f"Stopped: {e}"
                     self.log(self.status)
+                    self.keep_picture(frame, "stop")
                     winio.beep()
                 dt = time.monotonic() - t0
                 self.fps = 0.9 * self.fps + 0.1 / max(dt, 1e-3) if self.fps else 1 / max(dt, 1e-3)
