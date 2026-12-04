@@ -385,7 +385,8 @@ class Game:
         if old or (self.pending is None and (self.frame is None or time.monotonic() - self.frame_at > 2.0)):
             self.pending = self.call("Page.captureScreenshot", {
                 "format": "png", "optimizeForSpeed": True,
-                "clip": {"x": 0, "y": 0, "width": self.view[0], "height": self.view[1], "scale": self.shrink}})["data"]
+                "clip": {"x": 0, "y": 0, "width": self.view[0], "height": self.view[1], "scale": self.shrink}},
+                timeout=3.0)["data"]         # no answer = the tab draws nothing (minimised?): reconnect, which restores it
             self.shot_at = time.time()
             self.frame_at = time.monotonic()
         if self.pending is not None:

@@ -52,8 +52,11 @@ Good to know:
   150 %): start of a session from the sea map ("Pancing di sini", Dasar, Kepala Ayam from
   the scrolling bait list, "Mula memancing"), lowering to the set depth, strikes, fights
   with special moves and HENTAK, the net, storing the catch - 9 fish in 5 minutes, about
-  26 pictures a second. Not yet checked in this mode: the port run (sell, fuel, sail back)
-  and a snagged line.
+  26 pictures a second. And the port run, twice, from "Masuk pelabuhan" on: Jual semua
+  (21 fish, +4,913 Dinar), Minyak > Isi penuh, Belayar, the map, back to the spot, setup,
+  fishing again - about 50 s. Not yet checked in this mode: a snagged line.
+- If the pictures stop coming (seen once, for a few seconds; a minimised window does it),
+  the bot reconnects by itself and carries on.
 
 ## Run
 
@@ -163,8 +166,9 @@ Good to know:
   the "Jual semua" button.
 - The game changes: its update of 2026-12-04 redrew the setup panel (handled, both
   designs are recognised) and the reel now stops part-way while lowering (the bot presses
-  again). The port's own screens have not been seen since that update - if one of them
-  was redrawn too, the bot stops there with a message instead of clicking blindly.
+  again). The port panel and the sea map were checked again after that update. Still only
+  read from saved frames: the full-basket card and its "Belayar ke ..." dialog - if they
+  were redrawn, the bot stops there with a message instead of clicking blindly.
 
 Untick "Basket full: sell at the port..." to get the old behaviour: stop with a beep and
 leave the card to you.
