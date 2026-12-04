@@ -248,6 +248,10 @@ TRIP_FRAMES = [   # sample, state, checks on the click points (key, x, y as stag
     ("trip_sea_spot", "SEA", [("go", 0.934, 0.952)], {"label": "pancing", "sailing": False}),
     ("trip_setup", "SETUP", [("start", 0.391, 0.911), ("tile", 0.359, 0.225)], {"tile_on": True, "bait_on": "kepala"}),
     ("trip_line", "LINE", [], {}),
+    # daylight: the sea is as teal as the buttons
+    ("trip_sea_day_sailing", "SEA", [], {"label": "pancing", "sailing": True}),               # passing another spot
+    ("trip_sea_day_jetty", "SEA", [("go", 0.934, 0.894)], {"label": "pancing", "sailing": False}),
+    ("trip_port_bait", "PORT", [("leave", 0.693, 0.084), ("umpan_tab", 0.391, 0.163)], {"tab": "umpan"}),
     ("title", "UNKNOWN", [], {}),          # the game's title screen: the gold logo is not a strike ring
     # the setup panel as redesigned by the game on 2026-12-04
     ("trip_setup2", "SETUP", [("start", 0.671, 0.700), ("tile", 0.291, 0.383), ("scroll", 0.360, 0.587)],
@@ -277,6 +281,11 @@ def trip_cases():
         if name.startswith("trip_setup2"):                 # which of the two baits are in view
             b = (vision.analyze(frame).ui or {}).get("bait", {})
             got.append(set(b) == {"trip_setup2": {"kembung"}, "trip_setup2_jig": set(), "trip_setup2_scrolled": {"kepala"}}[name])
+        if name == "trip_port_bait":                       # the "Beli" buttons of the two baits
+            b = (vision.analyze(frame, travel=True).ui or {}).get("buy", {})
+            got.append(set(b) == {"kembung", "kepala"} and abs(b["kepala"][0] / W - 0.467) < 0.006
+                       and abs(b["kepala"][1] / H - 0.753) < 0.006 and abs(b["kembung"][0] / W - 0.323) < 0.006
+                       and abs(b["kembung"][1] / H - 0.453) < 0.006)
         if name == "trip_setup":
             b = (vision.analyze(frame).ui or {}).get("bait", {})
             got.append(set(b) == {"kembung", "kepala"} and abs(b["kembung"][0] / W - 0.356) < 0.006
@@ -300,10 +309,11 @@ class FakeTrip:
     P = {"port": (1500, 647), "sail": (682, 804), "go": (1500, 867), "map": (1498, 164), "sell": (1037, 736),
          "fill": (1010, 651), "leave": (1123, 176), "jual_tab": (481, 245), "minyak_tab": (552, 245),
          "spot": (0.4996 * 1620, 0.200 * 911), "quick": (622, 877), "start": (634, 830), "tile": (582, 205),
-         "kepala": (706, 780), "kembung": (576, 730)}
+         "kepala": (706, 780), "kembung": (576, 730), "umpan_tab": (633, 245), "buy": (757, 687)}
 
     def __init__(self, screen="full", bait_on="kembung", tile_on=False, rows=None):
         self.rows, self.row = rows, 0                      # rows: baits in view at each scroll position
+        self.bought = 0
         self.screen, self.t0 = screen, 0.0
         self.sold = self.fuel = False
         self.tab, self.tile_on, self.bait_on = "jual", tile_on, bait_on
@@ -330,7 +340,10 @@ class FakeTrip:
             return Reading("SEA", ui={"go": P["go"], "label": "masuk" if s == "at_port" else "pancing",
                                       "map": P["map"], "sailing": False})
         if s == "port":
-            ui = {"tab": self.tab, "jual_tab": P["jual_tab"], "minyak_tab": P["minyak_tab"], "leave": P["leave"]}
+            ui = {"tab": self.tab, "jual_tab": P["jual_tab"], "minyak_tab": P["minyak_tab"], "leave": P["leave"],
+                  "umpan_tab": P["umpan_tab"]}
+            if self.tab == "umpan":
+                ui["buy"] = {"kepala": P["buy"]}
             if self.tab == "jual" and not self.sold:
                 ui["sell"] = P["sell"]
             if self.tab == "minyak" and not self.fuel:
@@ -364,8 +377,10 @@ class FakeTrip:
         elif (s, k) == ("dialog", "sail"):
             self.dest, self.leaving = "port", "pancing"
             self.go("sailing", t)
-        elif s == "port" and k in ("jual_tab", "minyak_tab"):
+        elif s == "port" and k in ("jual_tab", "minyak_tab", "umpan_tab"):
             self.tab = k[:-4]
+        elif (s, k, self.tab) == ("port", "buy", "umpan"):
+            self.bought += 1
         elif (s, k, self.tab) == ("port", "sell", "jual"):
             self.sold = True
         elif (s, k, self.tab) == ("port", "fill", "minyak"):
@@ -388,10 +403,11 @@ class FakeTrip:
             self.wrong.append((s, k or xy))
 
 
-def run_trip(game, cfg, seconds=80.0):
+def run_trip(game, cfg, seconds=80.0, used=0):
     from bot import Bot, Stop
     act, logs = FakeActions(), []
     bot = Bot(cfg, act, log=logs.append)
+    bot.bait_used = used
     bot.reset(0.0)
     t, why, seen = 0.0, None, 0
     try:
@@ -468,6 +484,20 @@ def trip_script():
     ok = why is not None and "no Kepala Ayam or Kembung Hidup" in why
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} trip script         neither bait on the list: stop={why and why[:40]!r}")
+
+    game = FakeTrip()                                      # 13 baits used since the last visit: 3 packs of 6
+    bot, act, logs, why = run_trip(game, Config(), used=13)
+    ok = why is None and not game.wrong and game.bought == 3 and bot.bait_used == 0 and game.screen == "line" \
+        and "port: bought 3 pack(s) of Kepala Ayam" in logs and logs.index("port: Umpan tab") > logs.index("port: tank is full")
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         buys bait: {game.bought} packs, stop={why!r}, wrong clicks={game.wrong}")
+
+    game = FakeTrip()                                      # a fixed number of packs; buying switched off
+    bot, act, logs, why = run_trip(game, Config(bait_packs=5))
+    bot2, act2, logs2, why2 = run_trip(FakeTrip(), Config(buy_bait=False), used=40)
+    ok = why is None and game.bought == 5 and why2 is None and "port: Umpan tab" not in logs2
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         fixed 5 packs: {game.bought}; switched off: no Umpan tab")
 
     game = FakeTrip()                                      # feature switched off: stop on the card, no click
     bot, act, logs, why = run_trip(game, Config(sell_when_full=False), 5.0)

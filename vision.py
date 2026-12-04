@@ -422,7 +422,7 @@ REF_W = 1620                 # stage width the label shapes in labels.npz were c
 DARK_BTN = (35, 75, 62)      # dark buttons of the full-basket card and the setup panel
 PICK = (70, 213, 195)        # outline of the chosen technique tile / bait chip
 MINIMAP = (0.925, 0.180)     # sea map: the small map, top right (stage fractions)
-TAB_X = {"jual": 0.2969, "minyak": 0.3410}   # port panel tabs
+TAB_X = {"jual": 0.2969, "minyak": 0.3410, "umpan": 0.3909}   # port panel tabs
 LEAVE_X = 0.6929             # port panel: the "Belayar" button
 PORT_QUICK = (0.384, 0.963)  # big map: the "Pelabuhan Kuala Pusaka" shortcut in its bottom row
 LABEL_DARK = ("belayar_ke", "masuk", "pancing", "jual", "isi")   # brown text on a gold button
@@ -582,7 +582,8 @@ def find_scene(frame):
 
     SETUP   "Nak pancing macam mana?" / "Sedia memancing" panel: start, tile (+tile_on), bait {name: xy}
             (the baits in view), bait_on, and scroll (a point on the bait list) when that list scrolls
-    PORT    port panel: tab, jual_tab, minyak_tab, leave, and sell / fill when that gold button shows
+    PORT    port panel: tab, jual_tab, minyak_tab, umpan_tab, leave, and sell / fill when that gold button
+            shows; on the Umpan tab: buy {bait: xy of its "Beli" button}
     BIGMAP  the big sea map: close, port (shortcut button to the fish market), size (stage w, h)
     DIALOG  "Peti penuh" on the sea map: sail;  or "Minyak habis" (out of fuel, towed): tow=True, close
     SEA     sea map: go + label ("masuk" / "pancing") when the gold button bottom right is one of those,
@@ -638,7 +639,16 @@ def find_scene(frame):
         tab = min(TAB_X, key=lambda n: abs(TAB_X[n] * W - tx))
         ui = {"tab": tab if abs(TAB_X[tab] * W - tx) < 0.012 * W else "other",
               "jual_tab": (TAB_X["jual"] * W, ty), "minyak_tab": (TAB_X["minyak"] * W, ty),
-              "leave": (LEAVE_X * W, title_y)}
+              "umpan_tab": (TAB_X["umpan"] * W, ty), "leave": (LEAVE_X * W, title_y)}
+        if ui["tab"] == "umpan":                       # bait shop: one card per bait, gold "Beli" under its name
+            ui["buy"] = {}
+            beli = _boxes(frame, _gold, (0.26, t[3] / H, 0.76, 0.99), 0.04, 0.03, 0.6)
+            for name in ("kepala", "kembung"):
+                sc, x, y = find_label(frame, name + "_shop", (0.26 * W, t[3], 0.76 * W, 0.99 * H))
+                under = [b for b in beli if b[0] - 0.02 * W <= x <= b[2] + 0.06 * W and 0.03 * H <= b[1] - y <= 0.09 * H]
+                if sc >= 0.7 and under:
+                    ui["buy"][name] = _mid(under[0])
+            return "PORT", ui
         for g in _boxes(frame, _gold, (0.26, t[3] / H, 0.76, 0.97), 0.09, 0.035, 0.7):
             for name, key in (("jual", "sell"), ("isi", "fill")):
                 if find_label(frame, name, g, PULSE)[0] >= 0.7:
@@ -664,7 +674,10 @@ def find_scene(frame):
     teal = [b for b in _boxes(frame, _teal, (0.78, 0.78, 1.0, 1.0), 0.05, 0.03, 0.6) if edge(b)]
     if gold or teal:
         ui = {"go": None, "label": None, "map": (MINIMAP[0] * W, MINIMAP[1] * H),
-              "sailing": any(find_label(frame, "berhenti", t)[0] >= 0.8 for t in teal)}
+              "sailing": any(find_label(frame, "berhenti", t)[0] >= 0.8 for t in teal)
+              # by day the sea has the buttons' own teal and no button outline can be cut out of it:
+              # then the word itself, anywhere in that corner (other words score 0.5-0.6, this one 0.84)
+              or find_label(frame, "berhenti", (0.86 * W, 0.55 * H, W, H))[0] >= 0.74}
         if gold:
             g = gold[-1]
             ui["go"] = _mid(g)

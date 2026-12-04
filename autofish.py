@@ -24,6 +24,8 @@ from bot import Bot, Config, Stop
 
 HERE = Path(__file__).parent
 CONFIG_PATH = HERE / "config.json"
+LOG_PATH = HERE / "autofish.log"          # everything the log box shows, with the date (for a look afterwards)
+CONTROL_PATH = HERE / "control.txt"       # write "start" or "pause" into it: same as pressing the button
 
 
 def load_config():
@@ -254,6 +256,7 @@ class Runner(threading.Thread):
         self.game = (Background if background else Screen)(cfg, dry, self.log)
         self.act = DryActions(self.game) if dry else KeyActions(self.game)
         self.bot = Bot(cfg, self.act, self.log)
+        self.control_at = 0.0
         self.running = False
         self.quit = False
         self.status = ("Paused. Press Start - the game runs in the bot's own Chrome window." if background
@@ -264,6 +267,23 @@ class Runner(threading.Thread):
     def log(self, msg):
         self.lines.append(f"{time.strftime('%H:%M:%S')}  {msg}")
         del self.lines[:-200]
+        if not self.dry:
+            try:
+                with open(LOG_PATH, "a", encoding="utf-8") as f:
+                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {msg}\n")
+            except OSError:
+                pass
+
+    def _control(self):
+        """A word left in control.txt by something else on this PC: "start" / "pause"."""
+        try:
+            word = CONTROL_PATH.read_text(encoding="utf-8").strip().lower()
+            CONTROL_PATH.unlink()
+        except (OSError, UnicodeDecodeError):
+            return
+        if (word == "start" and not self.running) or (word == "pause" and self.running):
+            self.log(f"control.txt: {word}")
+            self.toggle()
 
     def toggle(self):
         self.running = not self.running
@@ -288,6 +308,9 @@ class Runner(threading.Thread):
                     if d9 and not f9:
                         self.quit = True
                     f8, f9 = d8, d9
+                if time.monotonic() >= self.control_at:
+                    self.control_at = time.monotonic() + 1.0
+                    self._control()
                 if not self.running:
                     if was_running:
                         self.game.idle()
@@ -322,7 +345,7 @@ class Runner(threading.Thread):
             self.game.close()
 
 
-def run_gui(cfg, dry, background=False):
+def run_gui(cfg, dry, background=False, autostart=False):
     import tkinter as tk
 
     runner = Runner(cfg, dry, background)
@@ -415,6 +438,7 @@ def run_gui(cfg, dry, background=False):
     bait_menu = tk.OptionMenu(row3, bait_var, *bait_names.values())
     bait_menu.config(font=ui, width=14, pady=0)
     bait_menu.pack(side="left", padx=(4, 0))
+    tick_box(row3, "buy it at the port (what was used)", "buy_bait").pack(side="left", padx=(8, 0))
 
     more = tk.Frame(root)
     pump_s = cfg.pump_every_s if cfg.pump_every_s > 0 else 0.8
@@ -480,6 +504,8 @@ def run_gui(cfg, dry, background=False):
         root.after(100, refresh)
 
     runner.start()
+    if autostart:                                        # --start: as if Start was pressed right away
+        root.after(800, lambda: runner.running or runner.toggle())
     root.protocol("WM_DELETE_WINDOW", lambda: setattr(runner, "quit", True))
     root.after(100, refresh)
     root.mainloop()
@@ -542,7 +568,7 @@ def main():
     background = "--background" in args
     if "check" in args:
         return run_check(cfg, background)
-    run_gui(cfg, dry="--dry-run" in args, background=background)
+    run_gui(cfg, dry="--dry-run" in args, background=background, autostart="--start" in args)
     return 0
 
 

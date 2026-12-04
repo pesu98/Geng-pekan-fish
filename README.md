@@ -63,8 +63,13 @@ Good to know:
     python autofish.py --dry-run    # watch only: shows what it sees, sends nothing
     python autofish.py              # real run, normal mode
     python autofish.py --background # real run, background mode
+    python autofish.py --background --start   # ... and begin at once, without pressing Start
     python autofish.py check        # save check.png = exactly what the bot is looking at
     python selftest.py              # offline tests against saved frames in samples/
+
+A real run writes everything its log box shows to `autofish.log`. Writing the word `start`
+or `pause` into a file `control.txt` in this folder does the same as pressing the button
+(for a script, or a helper, watching the bot while you are away).
 
 The steps below are for normal mode.
 
@@ -142,6 +147,7 @@ which screen is up and does the next thing for that screen.
 | Sea map again                                  | clicks the small map (top right)            |
 | "Peta Laut Pusaka" big map                     | clicks the fishing spot (`spot_xy`, Laut Dalam by default) |
 | Sea map, stopped at a fishing spot             | **Pancing di sini**                         |
+| Port panel, after the tank is full            | **Umpan** tab: buys your bait, as many packs as the strikes used up |
 | "Sedia memancing" panel (how to fish)          | Dasar, the bait you chose (scrolls the bait list to find it), **Mula memancing** |
 | "Minyak habis" dialog (tank ran dry, the game towed the boat) | **Tutup**, then to the port for fuel first |
 
@@ -213,6 +219,9 @@ changed timings):
 - `max_catches` - stop after N fish (0 = no limit).
 - `sell_when_full` - basket full: do the port run (`true`); `false` = stop and beep.
 - `refuel` - fill the tank at the port during that run (`true`).
+- `buy_bait` - buy that bait at the port (Umpan tab > **Beli**): as many packs of 6 as there
+  were strikes since the last time, or `bait_packs` packs every visit when that is above 0.
+  The game takes the price in Dinar at once, without asking.
 - `bait` - bait to pick on the setup panel: `"kepala"` (Kepala Ayam), `"kembung"`
   (Kembung Hidup) or `""` to leave the game's choice alone.
 - `spot_xy` - where the fishing spot is on the "Peta Laut Pusaka" map, as fractions of

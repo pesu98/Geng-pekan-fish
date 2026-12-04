@@ -44,6 +44,9 @@ SPEC = {
     "dasar2": ("trip_setup2", 445, 335, 500, 365, white, 1),
     "kembung2": ("trip_setup2", 585, 522, 710, 550, white, 2),
     "kepala2": ("trip_setup2_scrolled", 560, 520, 665, 552, white, 2),
+    # bait names on the cards of the port's Umpan tab
+    "kepala_shop": ("trip_port_bait", 700, 610, 800, 638, white, 2),
+    "kembung_shop": ("trip_port_bait", 465, 336, 590, 362, white, 2),
 }
 out = {}
 for name, (frame, x0, y0, x1, y1, kind, words) in SPEC.items():

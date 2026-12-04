@@ -42,6 +42,8 @@ class Config:
     sell_when_full: bool = True        # basket full: sail to the port, sell, come back (False: stop and beep)
     refuel: bool = True                # ... and fill the tank while there ("Isi penuh")
     bait: str = "kepala"               # bait to pick when fishing starts again: kepala / kembung / "" = leave as is
+    buy_bait: bool = True              # ... and buy that bait at the port (Umpan tab)
+    bait_packs: int = 0                # packs per port visit; 0 = as many as were used since the last time
     spot_xy: list = None               # the fishing spot on the big sea map, as fractions of the stage
                                        # (None = Laut Dalam)
     trip_timeout_s: float = 90.0       # stop if the port run makes no progress for this long
@@ -53,6 +55,7 @@ class Config:
 
 LAUT_DALAM = (0.4996, 0.200)           # its circle on the "Peta Laut Pusaka" map
 BAITS = {"kepala": "Kepala Ayam", "kembung": "Kembung Hidup"}
+BAIT_PACK = 6                          # baits in one pack of either, at the port's Umpan tab
 SCENES = ("DIALOG", "SEA", "PORT", "BIGMAP", "SETUP")
 
 
@@ -66,6 +69,7 @@ class Bot:
         self.catches = 0
         self.fights = 0
         self.trips = 0
+        self.bait_used = 0            # strikes since bait was last bought
         self.reset(0.0)
 
     def reset(self, now):
@@ -145,7 +149,9 @@ class Bot:
                 r.state == "SEA" and r.ui["label"] == "masuk") else "spot"
             # picked up half-way out at sea: the port is not on the way, so nothing to sell or fill
             away = goal == "spot"
-            self.trip = {"t0": now, "goal": goal, "sold": away, "fuel": away or not cfg.refuel, "key": None,
+            self.trip = {"t0": now, "goal": goal, "sold": away, "fuel": away or not cfg.refuel,
+                         "bait": away or not cfg.buy_bait or cfg.bait not in BAITS, "packs": None, "bought": 0,
+                         "buy_at": -9.0, "key": None,
                          "since": now, "click": -9.0, "progress": now, "clicks": 0, "started": None,
                          "line": None, "picked": -9.0, "known": now}
             self.mode, self.may_keep = "TRIP", False
@@ -179,6 +185,7 @@ class Bot:
                 self.act.tap()
                 self.last_tap = now
                 self.need_lower = False
+                self.bait_used += 1
                 self.log("strike")
             return
         self.sentap_frames = 0
@@ -316,7 +323,7 @@ class Bot:
             if ready:
                 click(ui["sail"], "Belayar ke pelabuhan")
         elif st == "SEA":
-            done = t["sold"] and t["fuel"]
+            done = t["sold"] and t["fuel"] and t["bait"]
             if ui["sailing"]:
                 self.note = "sailing to the " + ("port" if t["goal"] == "port" else "fishing spot")
             elif ui["label"] == "masuk" and not done:
@@ -342,7 +349,7 @@ class Bot:
                     click((fx * ui["size"][0], fy * ui["size"][1]), "map: the fishing spot")
                 t["picked"] = now
         elif st == "PORT":
-            self._port(t, ui, age, ready, click)
+            self._port(t, ui, age, ready, click, now)
         elif st == "SETUP":
             self._setup(t, ui, age, ready, click, now)
         else:
@@ -356,8 +363,8 @@ class Bot:
         self.mode, self.need_lower, self.line_since, self.wait_since = "IDLE", True, None, now
         self.keep_clicked, self.snag, self.may_keep = None, None, False
 
-    def _port(self, t, ui, age, ready, click):
-        """Port panel: sell everything, fill the tank, leave."""
+    def _port(self, t, ui, age, ready, click, now):
+        """Port panel: sell everything, fill the tank, buy bait, leave."""
         t["port"] = True
         if not t["sold"]:
             self.note = "port: selling the catch"
@@ -381,6 +388,26 @@ class Bot:
             elif age >= 3.0:                           # no "Isi penuh" button (any more): the tank is full
                 t["fuel"] = True
                 self.log("port: tank is full")
+        elif not t["bait"]:
+            if t["packs"] is None:                     # replace what the strikes used up (or the fixed number)
+                t["packs"] = self.cfg.bait_packs if self.cfg.bait_packs > 0 else -(-self.bait_used // BAIT_PACK)
+            name, packs = BAITS[self.cfg.bait], t["packs"]
+            self.note = f"port: buying {name} ({t['bought']}/{packs} packs)"
+            if packs <= 0:
+                t["bait"] = True
+            elif ui["tab"] != "umpan":
+                if ready:
+                    click(ui["umpan_tab"], "port: Umpan tab")
+            elif self.cfg.bait in ui.get("buy", {}):
+                if age >= 0.8 and now - t["buy_at"] >= 0.6:
+                    self.act.click(*ui["buy"][self.cfg.bait])
+                    t.update(bought=t["bought"] + 1, buy_at=now, progress=now)
+                    if t["bought"] >= packs:
+                        t["bait"], self.bait_used = True, 0
+                        self.log(f"port: bought {packs} pack(s) of {name}")
+            elif age >= 3.0:                           # no card or no gold button for it (not enough Dinar?)
+                t["bait"] = True
+                self.log(f"port: cannot buy {name} here - bought {t['bought']} of {packs} pack(s)")
         else:
             self.note, t["goal"] = "port: done, casting off", "spot"
             if ready:

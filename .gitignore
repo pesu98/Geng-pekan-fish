@@ -2,3 +2,5 @@ __pycache__/
 check.png
 trial.log
 config.json
+autofish.log
+control.txt
