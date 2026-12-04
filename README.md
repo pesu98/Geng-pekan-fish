@@ -13,12 +13,51 @@ Windows, Python 3.10 or newer, Chrome.
 
 `config.json` (your settings) is created on first run and is not part of the repo.
 
+## Two modes
+
+|                      | Normal mode                              | Background mode                          |
+|----------------------|------------------------------------------|------------------------------------------|
+| Start                | `Start normal mode.bat` / `python autofish.py` | `Start background mode.bat` / `python autofish.py --background` |
+| Where the game runs  | your own Chrome, as you play it          | a second Chrome window that belongs to the bot |
+| How the bot sees it  | reads the screen                         | gets pictures straight from that tab     |
+| How it presses keys  | your real keyboard and mouse             | sends them into that tab only            |
+| While it runs        | the game must be the window in front; the PC is busy | use the PC for anything else; the game window can be covered |
+| Start / pause        | F8 (F9 quits) or the buttons             | the buttons only (no hotkeys, you are typing elsewhere) |
+
+Everything else - what the bot does, the settings, the port run - is the same in both.
+
+### Background mode, first time
+
+1. Start it and press **Open game window**. A separate Chrome window opens with the game
+   (its profile lives in `%LOCALAPPDATA%\GengPekanAutofish\chrome-profile`; your normal
+   Chrome is not touched).
+2. That window is a fresh browser, so the game starts as a new player. Bring your own
+   progress in yourself: on the title screen use **Dah ada akaun? Masuk dengan Google atau
+   Kod Pulih**, or in your normal Chrome copy the backup code (Tetapan > Simpan kemajuan >
+   Salin kod sandaran) and paste it there (Tetapan > Masukkan kod > Pulihkan).
+   The game keeps its save inside each browser: from then on the progress made by the bot
+   is in the bot's window. Play in one of the two only, or carry the code across again.
+3. Go to the fishing screen (or the sea map) in that window and press **Start**.
+
+Good to know:
+
+- Do not minimise the bot's window. Behind other windows or on another screen is fine.
+- When it starts, the bot sizes that window so the game picture is 1620 x 911 - the size
+  the detectors were tuned at - whatever your screen is.
+- If you want to play by hand in that window, press Pause first.
+- Checked on this PC with another program in front: about 25-35 pictures a second, every
+  key and click arriving in the tab. Not yet checked: a real fishing session in this mode
+  (it needs your progress in that window first) - watch the first run.
+
 ## Run
 
     python autofish.py --dry-run    # watch only: shows what it sees, sends nothing
-    python autofish.py              # real run
+    python autofish.py              # real run, normal mode
+    python autofish.py --background # real run, background mode
     python autofish.py check        # save check.png = exactly what the bot is looking at
     python selftest.py              # offline tests against saved frames in samples/
+
+The steps below are for normal mode.
 
 1. Open the game in Chrome, go fishing, pick **Pancing Dasar**, reach the
    "Tahan untuk turunkan tali ke dasar" prompt.
@@ -176,5 +215,7 @@ changed timings):
 - `labels.npz` - the button / bait names the port run recognises; `mklabels.py` cuts
   them out of the `samples/trip_*.png` frames
 - `bot.py` - the decision logic
-- `winio.py` - window lookup, screen grab, key/mouse input (ctypes)
+- `winio.py` - normal mode: window lookup, screen grab, key/mouse input (ctypes)
+- `cdpio.py` - background mode: the bot's own Chrome window, pictures and input through
+  Chrome's remote-debugging connection (standard library only)
 - `autofish.py` - control window and main loop

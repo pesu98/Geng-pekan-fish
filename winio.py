@@ -58,6 +58,11 @@ user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
 user32.IsWindowVisible.argtypes = (wintypes.HWND,)
 user32.IsIconic.argtypes = (wintypes.HWND,)
+user32.SetPropW.argtypes = (wintypes.HWND, wintypes.LPCWSTR, wintypes.HANDLE)
+user32.GetPropW.argtypes = (wintypes.HWND, wintypes.LPCWSTR)
+user32.GetPropW.restype = wintypes.HANDLE
+user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+BOT_MARK = "GengPekanAutofishBackground"      # set on the background mode's own Chrome window
 
 
 # ------------------------------------------------------------------- input
@@ -96,6 +101,18 @@ def _text(fn, hwnd):
     return buf.value
 
 
+def mark_windows(pid):
+    """Tag the windows of the background mode's Chrome, so normal mode never takes them for the game."""
+    def each(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and _text(user32.GetClassNameW, hwnd).startswith("Chrome_WidgetWin"):
+            user32.SetPropW(hwnd, BOT_MARK, 1)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(each), 0)
+
+
 def find_game_window(title_part):
     """Visible Chromium window whose active tab title contains title_part.
 
@@ -108,7 +125,8 @@ def find_game_window(title_part):
     def on_top(hwnd, _):
         if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd) \
                 and _text(user32.GetClassNameW, hwnd).startswith("Chrome_WidgetWin") \
-                and want in _text(user32.GetWindowTextW, hwnd).lower():
+                and want in _text(user32.GetWindowTextW, hwnd).lower() \
+                and not user32.GetPropW(hwnd, BOT_MARK):
             found.append(hwnd)
         return True
 

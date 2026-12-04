@@ -441,6 +441,68 @@ def trip_script():
     return bad
 
 
+def websocket_script():
+    """cdpio's WebSocket against a tiny local server: handshake, masking, split / long messages, ping."""
+    import socket
+    import struct
+    import threading
+
+    import cdpio
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    got = {}
+    long_text = "x" * 70000 + "\u00e9"
+
+    def frame(op, data, fin=True):
+        n = len(data)
+        head = bytes([(0x80 if fin else 0) | op])
+        head += bytes([n]) if n < 126 else bytes([126]) + struct.pack(">H", n) if n < 65536 else bytes([127]) + struct.pack(">Q", n)
+        return head + data
+
+    def serve():
+        c, _ = srv.accept()
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += c.recv(4096)
+        got["upgrade"] = b"Upgrade: websocket" in req and b"Origin:" not in req
+        c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+        c.sendall(frame(1, b'{"a":', fin=False) + frame(9, b"hi") + frame(0, b"1}"))     # split message, ping inside
+        c.sendall(frame(1, long_text.encode()))
+        data = b""
+        while len(data) < 2 or len(data) < 6 + (data[1] & 0x7F):
+            data += c.recv(4096)
+        n = data[1] & 0x7F
+        mask, body = data[2:6], data[6:6 + n]
+        got["pong"] = (data[0] & 0x0F, bytes(b ^ mask[i % 4] for i, b in enumerate(body)))
+        rest = data[6 + n:]
+        while len(rest) < 2 or len(rest) < 6 + (rest[1] & 0x7F):
+            rest += c.recv(4096)
+        n = rest[1] & 0x7F
+        mask, body = rest[2:6], rest[6:6 + n]
+        got["text"] = bytes(b ^ mask[i % 4] for i, b in enumerate(body)).decode()
+        c.sendall(frame(8, b""))
+        c.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    ws = cdpio.WebSocket(f"ws://127.0.0.1:{srv.getsockname()[1]}/devtools/browser/x")
+    first = ws.recv(2.0)
+    second = ws.recv(2.0)
+    ws.send('{"id":1}')
+    try:                                                   # the server answers the send with a close
+        ws.recv(2.0)
+        closed = False
+    except cdpio.Lost:
+        closed = True
+    ws.close()
+    srv.close()
+    ok = (first == '{"a":1}' and second == long_text and got.get("upgrade") and got.get("pong") == (10, b"hi")
+          and got.get("text") == '{"id":1}' and closed)
+    print(f"{'ok  ' if ok else 'FAIL'} websocket           split + long message, ping answered, masked send, close seen")
+    return not ok
+
+
 def snag_script():
     """Snagged line: Kendurkan, then Sentap about a second after the button changes."""
     from bot import Bot, Config
@@ -585,6 +647,7 @@ def main():
     bad += snag_script()
     bad += trip_cases()
     bad += trip_script()
+    bad += websocket_script()
     print("all good" if not bad else f"{bad} failing")
     return bad
 

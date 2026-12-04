@@ -1,8 +1,10 @@
 """Geng Pekan auto-fisher: reads the game off the screen, plays bottom fishing.
 
-    python autofish.py            control window (F8 start/pause, F9 quit)
-    python autofish.py --dry-run  same, but only watches - sends no keys or clicks
-    python autofish.py check      one-off: save check.png showing what the bot sees
+    python autofish.py               normal mode: control window (F8 start/pause, F9 quit)
+    python autofish.py --background  background mode: the bot's own Chrome window, your
+                                     keyboard and mouse stay free (see cdpio.py)
+    python autofish.py --dry-run     only watches - sends no keys or clicks (either mode)
+    python autofish.py check         one-off: save check.png showing what the bot sees
 
 Have the game open in Chrome on the fishing screen with "Pancing Dasar" ready,
 then press F8 while the game has focus. The bot only acts while the game's
@@ -51,35 +53,151 @@ def locate(cfg):
     return hwnd, box
 
 
+class Screen:
+    """Normal mode: the game as it shows on the screen, the real keyboard and mouse."""
+
+    background = False
+
+    def __init__(self, cfg, dry, log):
+        self.cfg, self.dry = cfg, dry
+        self.hwnd = self.box = None
+        self.located_at = -10.0
+
+    def frame(self, now):
+        """-> (stage picture, None), or (None, why not)."""
+        if now - self.located_at > 1.0:                # window lookup is cached for a second
+            self.hwnd, self.box = locate(self.cfg)
+            self.located_at = now
+        if self.box is None:
+            return None, f'Game tab not found (looking for "{self.cfg.window_title}" in Chrome).'
+        if not self.dry and not winio.is_foreground(self.hwnd):
+            return None, "Waiting: click the game window (bot only acts when it is in front)."
+        return winio.grab(self.box), None
+
+    def key_event(self, name, down):
+        winio.key_event(name, down)
+
+    def click(self, x, y):
+        winio.click(self.box[0] + x, self.box[1] + y)
+
+    def idle(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class Background:
+    """Background mode: the bot's own Chrome window, driven directly (cdpio.py). The window
+    may sit behind others; nothing is sent through the real keyboard or mouse."""
+
+    background = True
+
+    def __init__(self, cfg, dry, log):
+        import cdpio
+        self.cdpio, self.log = cdpio, log
+        self.game = cdpio.Game(log=log)
+        self.origin = (0, 0)
+        self.retry_at = 0.0
+        self.opened = False            # the window was reached since Start: do not reopen it by itself
+        self.why = "Connecting to the bot's Chrome window..."
+
+    def open_window(self):
+        """Make sure the bot's Chrome window is running (for the 'Open game window' button)."""
+        if self.cdpio._endpoint(self.game.profile):
+            try:
+                self.cdpio.WebSocket(self.cdpio._endpoint(self.game.profile), timeout=1.0).close()
+                return "already open"
+            except (OSError, self.cdpio.Lost):
+                pass
+        self.cdpio.launch(self.game.profile)
+        return "opened"
+
+    def frame(self, now):
+        try:
+            if self.game.ws is None:
+                if now < self.retry_at:
+                    return None, self.why
+                self.game.connect(start=not self.opened)
+                self.opened = True
+                pid = self.game.browser_pid()
+                if pid:
+                    winio.mark_windows(pid)
+                self.log("connected to the bot's Chrome window")
+            f = self.game.grab()
+        except (self.cdpio.Lost, OSError) as e:
+            self._lost(now, e)
+            return None, self.why
+        l, t, w, h = winio.stage_in_viewport((0, 0, f.shape[1], f.shape[0]))
+        self.origin = (l, t)
+        return f[t:t + h, l:l + w], None
+
+    def _lost(self, now, e):
+        if self.game.ws is not None:
+            self.log(f"lost the bot's Chrome window: {e}")
+        self.game.ws = None
+        self.game.casting = False
+        self.retry_at = now + 3.0
+        self.why = f"Bot's Chrome window: {e}. Press 'Open game window', or Pause and Start."
+
+    def key_event(self, name, down):
+        try:
+            self.game.key_event(name, down)
+        except (self.cdpio.Lost, OSError, TypeError, AttributeError):
+            pass                                         # nothing to press in: the tab is gone
+
+    def click(self, x, y):
+        try:
+            self.game.click(self.origin[0] + x, self.origin[1] + y)
+        except (self.cdpio.Lost, OSError, TypeError, AttributeError):
+            pass
+
+    def idle(self):
+        """Paused: let go of the keys and hand the tab back (stops the picture stream)."""
+        self.opened = False
+        try:
+            self.game.release()
+        except (self.cdpio.Lost, OSError, AttributeError):
+            pass
+
+    def close(self):
+        self.idle()
+        try:
+            self.game.close()
+        except (self.cdpio.Lost, OSError):
+            pass
+
+
 class KeyActions:
     """Real input: Space to hold/tap, A/D held to pull sideways, single presses of
-    F (net) and W/S (swipe up/down), mouse click for the keep button."""
+    F (net) and W/S (swipe up/down), mouse click for the game's buttons. `io` is where
+    it goes: the real keyboard and mouse (Screen) or one Chrome tab (Background)."""
 
     SIDE_KEY = {-1: "A", 1: "D"}
 
-    def __init__(self):
+    def __init__(self, io):
+        self.io = io
         self.held = False
         self.side_dir = 0
-        self.origin = (0, 0)
 
     def hold(self, on):
         if on != self.held:
-            winio.key_event("SPACE", on)
+            self.io.key_event("SPACE", on)
             self.held = on
 
     def tap(self):
         self.hold(False)
-        winio.key_event("SPACE", True)
+        self.io.key_event("SPACE", True)
         time.sleep(0.05)
-        winio.key_event("SPACE", False)
+        self.io.key_event("SPACE", False)
 
     def side(self, d):
         """Hold A (d=-1) or D (d=+1); 0 lets go."""
         if d != self.side_dir:
             if self.side_dir:
-                winio.key_event(self.SIDE_KEY[self.side_dir], False)
+                self.io.key_event(self.SIDE_KEY[self.side_dir], False)
             if d:
-                winio.key_event(self.SIDE_KEY[d], True)
+                self.io.key_event(self.SIDE_KEY[d], True)
             self.side_dir = d
 
     def release_all(self):
@@ -87,12 +205,12 @@ class KeyActions:
         self.side(0)
 
     def key(self, name):
-        winio.key_event(name, True)
+        self.io.key_event(name, True)
         time.sleep(0.04)
-        winio.key_event(name, False)
+        self.io.key_event(name, False)
 
     def click(self, x, y):
-        winio.click(self.origin[0] + x, self.origin[1] + y)
+        self.io.click(x, y)
 
 
 class DryActions(KeyActions):
@@ -115,15 +233,17 @@ class DryActions(KeyActions):
 
 
 class Runner(threading.Thread):
-    def __init__(self, cfg, dry):
+    def __init__(self, cfg, dry, background=False):
         super().__init__(daemon=True)
         self.cfg, self.dry = cfg, dry
-        self.act = DryActions() if dry else KeyActions()
         self.lines = []
+        self.game = (Background if background else Screen)(cfg, dry, self.log)
+        self.act = DryActions(self.game) if dry else KeyActions(self.game)
         self.bot = Bot(cfg, self.act, self.log)
         self.running = False
         self.quit = False
-        self.status = "Paused. Press F8 with the game in front."
+        self.status = ("Paused. Press Start - the game runs in the bot's own Chrome window." if background
+                       else "Paused. Press F8 with the game in front.")
         self.reading = None
         self.fps = 0.0
 
@@ -138,41 +258,37 @@ class Runner(threading.Thread):
             self.bot.reset(time.monotonic())
             self.log("started" + (" (dry run - no input sent)" if self.dry else ""))
         else:
-            self.status = "Paused. Press F8 to resume."
+            self.status = "Paused. Press Start to resume." if self.game.background else "Paused. Press F8 to resume."
             self.log("paused")
 
     def run(self):
         f8 = f9 = False
         hint = None
-        hwnd = box = None
-        located_at = -10.0
+        was_running = False
         try:
             while not self.quit:
-                d8, d9 = winio.key_pressed("F8"), winio.key_pressed("F9")
-                if d8 and not f8:
-                    self.toggle()
-                if d9 and not f9:
-                    self.quit = True
-                f8, f9 = d8, d9
+                if not self.game.background:           # in background mode you are typing elsewhere: no hotkeys
+                    d8, d9 = winio.key_pressed("F8"), winio.key_pressed("F9")
+                    if d8 and not f8:
+                        self.toggle()
+                    if d9 and not f9:
+                        self.quit = True
+                    f8, f9 = d8, d9
                 if not self.running:
+                    if was_running:
+                        self.game.idle()
+                        was_running = False
                     time.sleep(0.05)
                     continue
+                was_running = True
                 t0 = time.monotonic()
-                if t0 - located_at > 1.0:              # window lookup is cached for a second
-                    hwnd, box = locate(self.cfg)
-                    located_at = t0
-                if box is None:
+                frame, why = self.game.frame(t0)
+                if frame is None:
                     self.act.release_all()
-                    self.status = f'Game tab not found (looking for "{self.cfg.window_title}" in Chrome).'
-                    time.sleep(0.3)
-                    continue
-                if not self.dry and not winio.is_foreground(hwnd):
-                    self.act.release_all()
-                    self.status = "Waiting: click the game window (bot only acts when it is in front)."
+                    self.status = why
                     time.sleep(0.15)
                     continue
-                self.act.origin = box[:2]
-                r = vision.analyze(winio.grab(box), hint, travel=self.bot.trip is not None)
+                r = vision.analyze(frame, hint, travel=self.bot.trip is not None)
                 hint = r.dial
                 self.reading = r
                 try:
@@ -189,14 +305,16 @@ class Runner(threading.Thread):
                 time.sleep(max(0.0, self.cfg.tick_ms / 1000 - dt))
         finally:
             self.act.release_all()
+            self.game.close()
 
 
-def run_gui(cfg, dry):
+def run_gui(cfg, dry, background=False):
     import tkinter as tk
 
-    runner = Runner(cfg, dry)
+    runner = Runner(cfg, dry, background)
+    keys = ("", "") if background else (" (F8)", " (F9)")
     root = tk.Tk()
-    root.title("Auto-fisher" + (" (dry run)" if dry else ""))
+    root.title("Auto-fisher" + (" - background mode" if background else "") + (" (dry run)" if dry else ""))
     root.attributes("-topmost", True)
     root.geometry("+8+120")
     root.resizable(False, False)
@@ -301,8 +419,19 @@ def run_gui(cfg, dry):
 
     row = tk.Frame(root)
     row.pack(padx=10, pady=(4, 10), fill="x")
-    btn = tk.Button(row, text="Start (F8)", width=14, command=runner.toggle)
+    btn = tk.Button(row, text="Start" + keys[0], width=14, command=runner.toggle)
     btn.pack(side="left")
+    if background:
+        def open_window():
+            def work():
+                try:
+                    runner.log("bot's Chrome window: " + runner.game.open_window())
+                except Exception as e:                   # no Chrome, no profile folder ...
+                    runner.log(f"could not open the bot's Chrome window: {e}")
+
+            threading.Thread(target=work, daemon=True).start()
+
+        tk.Button(row, text="Open game window", width=16, command=open_window).pack(side="left", padx=(8, 0))
 
     def toggle_more():
         if more.winfo_ismapped():
@@ -314,7 +443,7 @@ def run_gui(cfg, dry):
 
     more_btn = tk.Button(row, text="More settings \u25be", width=16, command=toggle_more)
     more_btn.pack(side="left", padx=8)
-    tk.Button(row, text="Quit (F9)", width=10, command=lambda: setattr(runner, "quit", True)).pack(side="right")
+    tk.Button(row, text="Quit" + keys[1], width=10, command=lambda: setattr(runner, "quit", True)).pack(side="right")
     shown = [0]
 
     def refresh():
@@ -322,7 +451,7 @@ def run_gui(cfg, dry):
             root.destroy()
             return
         status.set(runner.status)
-        btn.config(text="Pause (F8)" if runner.running else "Start (F8)")
+        btn.config(text=("Pause" if runner.running else "Start") + keys[0])
         r = runner.reading
         seen = r.state if r else "-"
         counts.set(f"sees: {seen:7s} catches: {runner.bot.catches}  port runs: {runner.bot.trips}  "
@@ -341,18 +470,28 @@ def run_gui(cfg, dry):
     root.after(100, refresh)
     root.mainloop()
     runner.quit = True
+    runner.join(timeout=3.0)                             # lets it hand the tab back (background mode)
     runner.act.release_all()
 
 
-def run_check(cfg):
+def run_check(cfg, background=False):
     """Grab the stage once and save check.png with the regions the bot reads."""
     from PIL import Image, ImageDraw
 
-    hwnd, box = locate(cfg)
-    if box is None:
-        print(f'Game tab not found: no visible Chrome window titled "...{cfg.window_title}...".')
-        return 1
-    frame = winio.grab(box)
+    if background:
+        game = Background(cfg, True, print)
+        frame, why = game.frame(time.monotonic())
+        game.close()
+        if frame is None:
+            print(why)
+            return 1
+        box = (0, 0, frame.shape[1], frame.shape[0])
+    else:
+        hwnd, box = locate(cfg)
+        if box is None:
+            print(f'Game tab not found: no visible Chrome window titled "...{cfg.window_title}...".')
+            return 1
+        frame = winio.grab(box)
     r = vision.analyze(frame)
     H, W = frame.shape[:2]
     img = Image.fromarray(frame)
@@ -386,9 +525,10 @@ def run_check(cfg):
 def main():
     cfg = load_config()
     args = sys.argv[1:]
+    background = "--background" in args
     if "check" in args:
-        return run_check(cfg)
-    run_gui(cfg, dry="--dry-run" in args)
+        return run_check(cfg, background)
+    run_gui(cfg, dry="--dry-run" in args, background=background)
     return 0
 
 
