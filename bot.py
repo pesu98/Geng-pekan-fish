@@ -400,15 +400,27 @@ class Bot:
             return
         if cfg.bait in BAITS:
             order = [cfg.bait] + [b for b in BAITS if b != cfg.bait]
-            have = [b for b in order if b in ui["bait"]]
-            if not have:
-                if age >= 3.0:
+            want = order[min(t.get("bait_i", 0), len(order) - 1)]
+            if want not in ui["bait"]:
+                # not in view. The list scrolls (panel since 2026-12): look 5 steps down, then 5 back
+                # up; not there at all -> the other bait; neither -> stop
+                if age < 1.0 or now - t.get("scroll_at", 0.0) < 0.7:
+                    return
+                n = t.get("scrolls", 0)
+                if ui.get("scroll") is not None and n < 10:
+                    if n == 0:
+                        self.log(f"bait list: looking for {BAITS[want]}")
+                    self.act.scroll(ui["scroll"][0], ui["scroll"][1], 1 if n < 5 else -1)
+                    t.update(scrolls=n + 1, scroll_at=now, progress=now)
+                elif want != order[-1]:
+                    t.update(bait_i=order.index(want) + 1, scrolls=0)
+                elif age >= 3.0:
                     raise Stop("setup panel: no Kepala Ayam or Kembung Hidup on the bait list - "
                                "choose a bait yourself, start fishing, then press F8")
                 return
-            if ui["bait_on"] != have[0]:
+            if ui["bait_on"] != want:
                 if ready:
-                    click(ui["bait"][have[0]], f"bait: {BAITS[have[0]]}")
+                    click(ui["bait"][want], f"bait: {BAITS[want]}")
                 return
         if ready:
             click(ui["start"], "Mula memancing")
@@ -491,8 +503,10 @@ class Bot:
         if (held > 0.8 and now - L["moved"] > 0.5) or held > cfg.max_lower_s:
             self.act.hold(False)
             short = target_y is not None and r.marker_y < target_y - 0.008
-            if (cfg.lower_to_bottom or short) and L["pass"] == 1:    # the reel stopped by itself: press again
-                L.update({"pass": 2, "resume": now + 0.25})
+            # the reel stopped by itself (it does so part-way, sometimes more than once): press again,
+            # as long as the last press still took the bait deeper
+            if (cfg.lower_to_bottom or short) and L["pass"] < 5 and r.marker_y > L.get("pass_y", -1.0) + 0.004:
+                L.update({"pass": L["pass"] + 1, "resume": now + 0.25, "pass_y": r.marker_y})
                 return
             self.lowering, self.need_lower, self.wait_since = None, False, now
             self.log(f"line is down{where(r.marker_y)} - waiting for a bite")

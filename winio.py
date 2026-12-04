@@ -89,6 +89,16 @@ def click(x, y):
         time.sleep(0.04)
 
 
+def scroll(x, y, notches):
+    """Turn the mouse wheel over a point of the screen; notches > 0 moves the page / list down."""
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.03)
+    step = -120 if notches > 0 else 120
+    for _ in range(abs(int(notches))):
+        _send(INPUT(type=INPUT_MOUSE, mi=MOUSEINPUT(0, 0, step & 0xFFFFFFFF, 0x0800, 0, 0)))   # MOUSEEVENTF_WHEEL
+        time.sleep(0.04)
+
+
 def key_pressed(name):
     """True while a physical key is down (used for the F8 / F9 hotkeys)."""
     return bool(user32.GetAsyncKeyState(VK[name]) & 0x8000)

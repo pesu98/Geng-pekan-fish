@@ -42,15 +42,18 @@ Everything else - what the bot does, the settings, the port run - is the same in
 Good to know:
 
 - Do not minimise the bot's window. Behind other windows or on another screen is fine.
-- When it starts, the bot sizes that window so the game picture is 1620 x 911 - the size
-  the detectors were tuned at - whatever your screen is.
+- When it starts, the bot sizes that window so the game's page is 1620 x 911 - the layout
+  the detectors were tuned at - whatever your screen is. A screen set to 125 % or 150 % in
+  Windows is fine.
 - If you want to play by hand in that window, press Pause first.
 - **Open game window** also brings that window to the front when it is already running
   (it is an ordinary Chrome window named "Geng Pekan"; it may sit behind your other windows).
-- Checked on this PC with another program in front: 10-25 pictures a second, each about
-  0.12 s old when the bot gets it (normal mode is quicker), keys arriving in the tab, and
-  real clicks on the title screen's buttons. Not yet checked: a real fishing session in
-  this mode (it needs your progress in that window first) - watch the first run.
+- Checked on a live game (2026-12-04, another program in front the whole time, screen at
+  150 %): start of a session from the sea map ("Pancing di sini", Dasar, Kepala Ayam from
+  the scrolling bait list, "Mula memancing"), lowering to the set depth, strikes, fights
+  with special moves and HENTAK, the net, storing the catch - 9 fish in 5 minutes, about
+  26 pictures a second. Not yet checked in this mode: the port run (sell, fuel, sail back)
+  and a snagged line.
 
 ## Run
 
@@ -136,7 +139,7 @@ which screen is up and does the next thing for that screen.
 | Sea map again                                  | clicks the small map (top right)            |
 | "Peta Laut Pusaka" big map                     | clicks the fishing spot (`spot_xy`, Laut Dalam by default) |
 | Sea map, stopped at a fishing spot             | **Pancing di sini**                         |
-| "Nak pancing macam mana?" panel                | Pancing Dasar, the bait you chose, **Mula memancing** |
+| "Sedia memancing" panel (how to fish)          | Dasar, the bait you chose (scrolls the bait list to find it), **Mula memancing** |
 | "Minyak habis" dialog (tank ran dry, the game towed the boat) | **Tutup**, then to the port for fuel first |
 
 A whole run takes about a minute. It also picks up half-way: press F8 on the sea map,
@@ -158,6 +161,10 @@ Good to know:
   sail back, setup panel, fishing again. Read from saved frames only (basket was not
   full during the test): the first two clicks, "Ke pelabuhan" and "Belayar ke ...", and
   the "Jual semua" button.
+- The game changes: its update of 2026-12-04 redrew the setup panel (handled, both
+  designs are recognised) and the reel now stops part-way while lowering (the bot presses
+  again). The port's own screens have not been seen since that update - if one of them
+  was redrawn too, the bot stops there with a message instead of clicking blindly.
 
 Untick "Basket full: sell at the port..." to get the old behaviour: stop with a beep and
 leave the card to you.

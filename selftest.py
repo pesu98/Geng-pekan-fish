@@ -90,6 +90,10 @@ class FakeActions:
         self.events.append("click")
         self.clicks.append((x, y))
 
+    def scroll(self, x, y, notches):
+        self.events.append("scroll")
+        self.scrolls = getattr(self, "scrolls", []) + [notches]
+
 
 def bot_script():
     """Feed the bot a scripted catch and compare the inputs it would send."""
@@ -245,6 +249,11 @@ TRIP_FRAMES = [   # sample, state, checks on the click points (key, x, y as stag
     ("trip_setup", "SETUP", [("start", 0.391, 0.911), ("tile", 0.359, 0.225)], {"tile_on": True, "bait_on": "kepala"}),
     ("trip_line", "LINE", [], {}),
     ("title", "UNKNOWN", [], {}),          # the game's title screen: the gold logo is not a strike ring
+    # the setup panel as redesigned by the game on 2026-12-04
+    ("trip_setup2", "SETUP", [("start", 0.671, 0.700), ("tile", 0.291, 0.383), ("scroll", 0.360, 0.587)],
+     {"tile_on": True, "bait_on": None}),                                      # Sotong Potong is the chosen bait
+    ("trip_setup2_jig", "SETUP", [("start", 0.671, 0.700), ("tile", 0.291, 0.383)], {"tile_on": False}),
+    ("trip_setup2_scrolled", "SETUP", [("start", 0.671, 0.700)], {"tile_on": True, "bait_on": None}),
 ]
 
 
@@ -265,6 +274,9 @@ def trip_cases():
             for key, val in flags.items():
                 ok = ok and ui.get(key) == val
             got.append(ok)
+        if name.startswith("trip_setup2"):                 # which of the two baits are in view
+            b = (vision.analyze(frame).ui or {}).get("bait", {})
+            got.append(set(b) == {"trip_setup2": {"kembung"}, "trip_setup2_jig": set(), "trip_setup2_scrolled": {"kepala"}}[name])
         if name == "trip_setup":
             b = (vision.analyze(frame).ui or {}).get("bait", {})
             got.append(set(b) == {"kembung", "kepala"} and abs(b["kembung"][0] / W - 0.356) < 0.006
@@ -290,7 +302,8 @@ class FakeTrip:
          "spot": (0.4996 * 1620, 0.200 * 911), "quick": (622, 877), "start": (634, 830), "tile": (582, 205),
          "kepala": (706, 780), "kembung": (576, 730)}
 
-    def __init__(self, screen="full", bait_on="kembung", tile_on=False):
+    def __init__(self, screen="full", bait_on="kembung", tile_on=False, rows=None):
+        self.rows, self.row = rows, 0                      # rows: baits in view at each scroll position
         self.screen, self.t0 = screen, 0.0
         self.sold = self.fuel = False
         self.tab, self.tile_on, self.bait_on = "jual", tile_on, bait_on
@@ -326,8 +339,13 @@ class FakeTrip:
         if s == "bigmap":
             return Reading("BIGMAP", ui={"close": (1184, 36), "port": P["quick"], "size": (1620, 911)})
         if s == "setup":
-            return Reading("SETUP", ui={"start": P["start"], "tile": P["tile"], "tile_on": self.tile_on,
-                                        "bait": {"kepala": P["kepala"], "kembung": P["kembung"]}, "bait_on": self.bait_on})
+            ui = {"start": P["start"], "tile": P["tile"], "tile_on": self.tile_on,
+                  "bait": {"kepala": P["kepala"], "kembung": P["kembung"]}, "bait_on": self.bait_on}
+            if self.rows is not None:
+                ui["bait"] = {b: P[b] for b in self.rows[self.row]}
+                ui["bait_on"] = self.bait_on if self.bait_on in ui["bait"] else None
+                ui["scroll"] = (583, 535)
+            return Reading("SETUP", ui=ui)
         if s == "loading":
             if age > 1.0:
                 self.go("line", t)
@@ -382,6 +400,9 @@ def run_trip(game, cfg, seconds=80.0):
             for xy in act.clicks[seen:]:
                 game.click(xy, t)
             seen = len(act.clicks)
+            for n in getattr(act, "scrolls", []):
+                game.row = max(0, min(len(game.rows) - 1, game.row + n))
+            act.scrolls = []
             t += 0.03
     except Stop as e:
         why = str(e)
@@ -426,6 +447,27 @@ def trip_script():
     ok = why is None and not game.wrong and game.sold and game.fuel and bot.trip is None and game.screen == "line"
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} trip script         started at the port: {len(act.clicks)} clicks, stop={why!r}")
+
+    # the redesigned panel: the bait list scrolls, the wanted bait is one step down
+    game = FakeTrip("at_spot", tile_on=True, bait_on="sotong", rows=[("kembung",), ("kepala",), ()])
+    bot, act, logs, why = run_trip(game, Config(), 20.0)
+    ok = why is None and not game.wrong and game.bait_on == "kepala" and game.screen == "line" \
+        and act.events.count("scroll") == 1 and "bait: Kepala Ayam" in logs
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         scrolling bait list: {act.events.count('scroll')} scroll(s), stop={why!r}")
+
+    game = FakeTrip("at_spot", tile_on=True, bait_on="sotong", rows=[("kembung",), (), ()])   # no Kepala Ayam at all
+    bot, act, logs, why = run_trip(game, Config(), 40.0)
+    ok = why is None and not game.wrong and game.bait_on == "kembung" and game.screen == "line" \
+        and "bait: Kembung Hidup" in logs
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         wanted bait missing -> the other one: {act.events.count('scroll')} scrolls, stop={why!r}")
+
+    game = FakeTrip("at_spot", tile_on=True, bait_on="sotong", rows=[(), ()])                 # neither bait
+    bot, act, logs, why = run_trip(game, Config(), 60.0)
+    ok = why is not None and "no Kepala Ayam or Kembung Hidup" in why
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         neither bait on the list: stop={why and why[:40]!r}")
 
     game = FakeTrip()                                      # feature switched off: stop on the card, no click
     bot, act, logs, why = run_trip(game, Config(sell_when_full=False), 5.0)

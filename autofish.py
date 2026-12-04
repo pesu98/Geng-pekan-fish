@@ -80,6 +80,9 @@ class Screen:
     def click(self, x, y):
         winio.click(self.box[0] + x, self.box[1] + y)
 
+    def scroll(self, x, y, notches):
+        winio.scroll(self.box[0] + x, self.box[1] + y, notches)
+
     def idle(self):
         pass
 
@@ -151,6 +154,12 @@ class Background:
         except (self.cdpio.Lost, OSError, TypeError, AttributeError):
             pass
 
+    def scroll(self, x, y, notches):
+        try:
+            self.game.scroll(self.origin[0] + x, self.origin[1] + y, notches)
+        except (self.cdpio.Lost, OSError, TypeError, AttributeError):
+            pass
+
     def idle(self):
         """Paused: let go of the keys and hand the tab back (stops the picture stream)."""
         self.opened = False
@@ -211,6 +220,9 @@ class KeyActions:
     def click(self, x, y):
         self.io.click(x, y)
 
+    def scroll(self, x, y, notches):
+        self.io.scroll(x, y, notches)
+
 
 class DryActions(KeyActions):
     """Same bookkeeping, no input sent."""
@@ -228,6 +240,9 @@ class DryActions(KeyActions):
         pass
 
     def click(self, x, y):
+        pass
+
+    def scroll(self, x, y, notches):
         pass
 
 

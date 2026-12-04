@@ -207,6 +207,8 @@ class Game:
         self.frame = None            # latest decoded picture (RGB array)
         self.frame_at = 0.0          # when it arrived
         self.shot_at = 0.0           # when Chrome drew the newest one (clock time)
+        self.scale = 1.0             # picture pixels per page unit (measured; 1 unless Chrome sends more)
+        self.shrink = 1.0            # 1 / the screen's scaling, for one-off screenshots
         self.pending = None          # newest picture not decoded yet (base64 text)
         self.casting = False
         self.mouse = (0.0, 0.0)
@@ -318,8 +320,12 @@ class Game:
         return self.call("Runtime.evaluate", {"expression": expression, "returnByValue": True})["result"].get("value")
 
     def fit_window(self):
-        """Size the window so the page area is exactly VIEW (as far as the screen allows)."""
+        """Size the window so the page area is VIEW page units (as far as the screen allows).
+
+        The game lays its panels out by page units, so this is the layout the detectors were tuned
+        on. On a scaled screen (Windows 125 %, 150 % ...) the picture of it simply has more pixels."""
         try:
+            want = VIEW
             win = self.call("Browser.getWindowForTarget", {"targetId": self.target}, session=None)
             if win["bounds"].get("windowState", "normal") != "normal":
                 self.call("Browser.setWindowBounds", {"windowId": win["windowId"], "bounds": {"windowState": "normal"}},
@@ -327,10 +333,10 @@ class Game:
                 win = self.call("Browser.getWindowForTarget", {"targetId": self.target}, session=None)
             for _ in range(3):
                 iw, ih = self.evaluate("[innerWidth, innerHeight]")
-                if (iw, ih) == VIEW:
+                if (iw, ih) == want:
                     break
                 b = win["bounds"]
-                b = {"width": b["width"] + VIEW[0] - iw, "height": b["height"] + VIEW[1] - ih}
+                b = {"width": b["width"] + want[0] - iw, "height": b["height"] + want[1] - ih}
                 self.call("Browser.setWindowBounds", {"windowId": win["windowId"], "bounds": b}, session=None)
                 time.sleep(0.3)
                 win = self.call("Browser.getWindowForTarget", {"targetId": self.target}, session=None)
@@ -344,7 +350,11 @@ class Game:
         """Take the tab over: page area at the tuned size, behaves as focused, starts sending pictures."""
         self.call("Emulation.setFocusEmulationEnabled", {"enabled": True})
         self.view = self.fit_window()
-        self.call("Page.startScreencast", {"format": "png", "everyNthFrame": 1})
+        # one picture pixel per page unit, also on a scaled screen (Windows 150 % would send 1.5x
+        # the pixels: slower, and nothing gained)
+        self.shrink = 1.0 / float(self.evaluate("devicePixelRatio") or 1.0)
+        self.call("Page.startScreencast", {"format": "png", "everyNthFrame": 1,
+                                           "maxWidth": int(self.view[0]), "maxHeight": int(self.view[1])})
         self.casting = True
         self.frame = self.pending = None
 
@@ -373,16 +383,29 @@ class Game:
         # (the bot was busy, or the page stood still) shows the past: then take a new one outright
         old = self.pending is not None and not self._fresh()
         if old or (self.pending is None and (self.frame is None or time.monotonic() - self.frame_at > 2.0)):
-            self.pending = self.call("Page.captureScreenshot", {"format": "png", "optimizeForSpeed": True})["data"]
+            self.pending = self.call("Page.captureScreenshot", {
+                "format": "png", "optimizeForSpeed": True,
+                "clip": {"x": 0, "y": 0, "width": self.view[0], "height": self.view[1], "scale": self.shrink}})["data"]
             self.shot_at = time.time()
             self.frame_at = time.monotonic()
         if self.pending is not None:
             from PIL import Image
             data, self.pending = self.pending, None
+            was = None if self.frame is None else self.frame.shape
             self.frame = np.asarray(Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB"))
+            if self.frame.shape != was:                  # first picture, or the window went to another screen
+                wide = self.evaluate("innerWidth")
+                if wide:
+                    self.scale = self.frame.shape[1] / float(wide)
         if self.frame is None:
             raise Lost("no picture from the game tab")
         return self.frame
+
+    def scroll(self, x, y, notches):
+        """Mouse wheel over a point of the picture; notches > 0 moves the page / list down."""
+        at = {"x": x / self.scale, "y": y / self.scale, "pointerType": "mouse"}
+        self.send("Input.dispatchMouseEvent", {**at, "type": "mouseMoved", "button": "none"})
+        self.send("Input.dispatchMouseEvent", {**at, "type": "mouseWheel", "deltaX": 0, "deltaY": 100 * int(notches)})
 
     def _fresh(self):
         return self.pending is not None and time.time() - self.shot_at < STALE_S
@@ -395,7 +418,7 @@ class Game:
 
     def click(self, x, y):
         """Left click at a point of the picture."""
-        base = {"x": float(x), "y": float(y), "button": "left", "pointerType": "mouse"}
+        base = {"x": x / self.scale, "y": y / self.scale, "button": "left", "pointerType": "mouse"}
         self.send("Input.dispatchMouseEvent", {**base, "type": "mouseMoved", "button": "none"})
         self.send("Input.dispatchMouseEvent", {**base, "type": "mousePressed", "buttons": 1, "clickCount": 1})
         time.sleep(0.03)

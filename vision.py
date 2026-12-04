@@ -546,6 +546,17 @@ def _picked(frame, xy, half_w, half_h):
     return int(near(a, PICK, 26).sum()) >= 0.03 * W
 
 
+def _filled(frame, xy, half_w, half_h):
+    """True when the tile / chip around xy has the brighter green fill of the chosen one (new setup panel)."""
+    x, y = int(xy[0]), int(xy[1])
+    a = frame[max(0, y - half_h):y + half_h, max(0, x - half_w):x + half_w].astype(np.int16).reshape(-1, 3)
+    a = a[a.max(axis=1) < 150]                         # leave the white text out
+    if len(a) < 20:
+        return False
+    r, g, _ = np.median(a, axis=0)
+    return bool(g >= 88 and g - r >= 50)               # chosen ~(40, 102, 89), others ~(37, 71, 62)
+
+
 def find_full_card(frame):
     """The "Peti ais penuh" card (basket full) -> centre of its "Ke pelabuhan" button, or None.
 
@@ -569,7 +580,8 @@ def find_full_card(frame):
 def find_scene(frame):
     """Screens between two fishing sessions -> (state, ui) or None. ui holds click points in stage px.
 
-    SETUP   "Nak pancing macam mana?" panel: start, tile (+tile_on), bait {name: xy}, bait_on
+    SETUP   "Nak pancing macam mana?" / "Sedia memancing" panel: start, tile (+tile_on), bait {name: xy}
+            (the baits in view), bait_on, and scroll (a point on the bait list) when that list scrolls
     PORT    port panel: tab, jual_tab, minyak_tab, leave, and sell / fill when that gold button shows
     BIGMAP  the big sea map: close, port (shortcut button to the fish market), size (stage w, h)
     DIALOG  "Peti penuh" on the sea map: sail;  or "Minyak habis" (out of fuel, towed): tow=True, close
@@ -577,7 +589,27 @@ def find_scene(frame):
             sailing (the "Berhenti" button is up), map (the small map to click)
     """
     H, W = frame.shape[:2]
-    # ---- setup panel: cream start button with dark buttons to its right
+    # ---- setup panel as the game draws it since 2026-12-04 ("Sedia memancing"): cream start button
+    #      at the right end of the panel's bottom bar, technique tiles in rows, baits in a scrolling list
+    for c in _boxes(frame, _cream, (0.45, 0.35, 0.86, 0.97), 0.10, 0.035, 0.6):
+        bar = frame[int((c[1] + c[3]) / 2), int(0.27 * W):max(int(0.27 * W) + 1, int(c[0] - 0.01 * W))].astype(np.int16)
+        green = (bar[:, 0] < 50) & (bar[:, 1] > 35) & (bar[:, 1] < 80) & (bar[:, 1] - bar[:, 0] > 18)
+        if green.mean() < 0.6:
+            continue                                   # not on that panel's dark green bar
+        ui = {"start": _mid(c), "tile": None, "tile_on": False, "bait": {}, "bait_on": None,
+              "scroll": (0.36 * W, c[1] - 0.09 * H)}
+        sc, x, y = find_label(frame, "dasar2", (0.24 * W, c[1] - 0.40 * H, 0.42 * W, c[1] - 0.20 * H))
+        if sc >= 0.7:
+            ui["tile"] = (x, y)
+            ui["tile_on"] = _filled(frame, (x, y), int(0.04 * W), int(0.02 * H))
+        for name in ("kembung", "kepala"):
+            sc, x, y = find_label(frame, name + "2", (0.24 * W, c[1] - 0.19 * H, 0.50 * W, c[1] - 0.005 * H))
+            if sc >= 0.7:
+                ui["bait"][name] = (x, y)
+                if _filled(frame, (x, y), int(0.045 * W), int(0.012 * H)):
+                    ui["bait_on"] = name
+        return "SETUP", ui
+    # ---- setup panel, older design: cream start button with dark buttons to its right
     for c in _boxes(frame, _cream, (0.25, 0.84, 0.70, 0.97), 0.10, 0.035, 0.6):
         if not _boxes(frame, _dark, (c[2] / W, c[1] / H - 0.01, 0.75, c[3] / H + 0.01), 0.03, 0.035, 0.7):
             continue

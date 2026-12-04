@@ -40,6 +40,10 @@ SPEC = {
     "dasar": ("trip_setup", 515, 190, 650, 218, white, 2),
     "kembung": ("trip_setup", 515, 716, 640, 744, white, 2),
     "kepala": ("trip_setup", 650, 766, 760, 794, white, 2),
+    # the setup panel as redesigned by the game on 2026-12-04 (smaller text, chips in a scrolling list)
+    "dasar2": ("trip_setup2", 445, 335, 500, 365, white, 1),
+    "kembung2": ("trip_setup2", 585, 522, 710, 550, white, 2),
+    "kepala2": ("trip_setup2_scrolled", 560, 520, 665, 552, white, 2),
 }
 out = {}
 for name, (frame, x0, y0, x1, y1, kind, words) in SPEC.items():
