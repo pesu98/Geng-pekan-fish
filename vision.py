@@ -362,19 +362,28 @@ def find_keep_button(frame):
     rows = m.sum(axis=1)
     hit = np.flatnonzero(rows >= W * 0.06)
     if hit.size < H * 0.025:
-        return None
+        return _keep_dark(frame)
     splits = np.split(hit, np.flatnonzero(np.diff(hit) > 2) + 1)
     run = max(splits, key=len)
     band = m[run[0]:run[-1] + 1]
     cols = np.flatnonzero(band.mean(axis=0) >= 0.5)
     if cols.size < W * 0.06:
-        return None
+        return _keep_dark(frame)
     csplits = np.split(cols, np.flatnonzero(np.diff(cols) > W * 0.03) + 1)
     crun = max(csplits, key=len)
     w, h = crun[-1] - crun[0] + 1, len(run)
     if w < W * 0.07 or h < H * 0.025 or h > H * 0.14 or w / h < 2.0:
         return None
     return x0 + (crun[0] + crun[-1]) / 2.0, y0 + (run[0] + run[-1]) / 2.0
+
+
+def _keep_dark(frame):
+    """The catch card of a small fish: the game lights up "Lepaskan" (bottom left, cream) instead,
+    and "Simpan dalam peti" is a dark button in the same corner as always -> its centre, or None."""
+    if not _boxes(frame, _cream, (0.0, 0.88, 0.25, 0.995), 0.05, 0.03, 0.6):
+        return None
+    dark = _boxes(frame, _dark, (0.78, 0.88, 1.0, 0.995), 0.09, 0.03, 0.5)
+    return _mid(dark[-1]) if dark else None
 
 
 def find_snag(frame):
@@ -593,8 +602,10 @@ def find_scene(frame):
     # ---- setup panel as the game draws it since 2026-12-04 ("Sedia memancing"): cream start button
     #      at the right end of the panel's bottom bar, technique tiles in rows, baits in a scrolling list
     for c in _boxes(frame, _cream, (0.45, 0.35, 0.86, 0.97), 0.10, 0.035, 0.6):
+        if c[3] - c[1] > 0.075 * H or c[2] - c[0] < 3 * (c[3] - c[1]):
+            continue                                   # a button is wide and flat (the catch card is cream too)
         bar = frame[int((c[1] + c[3]) / 2), int(0.27 * W):max(int(0.27 * W) + 1, int(c[0] - 0.01 * W))].astype(np.int16)
-        green = (bar[:, 0] < 50) & (bar[:, 1] > 35) & (bar[:, 1] < 80) & (bar[:, 1] - bar[:, 0] > 18)
+        green = (bar[:, 0] < 50) & (bar[:, 1] > 35) & (bar[:, 1] < 80) & (bar[:, 1] - bar[:, 0] > 18)             & (bar[:, 2] < bar[:, 1])                  # green, not the blue of the sea
         if green.mean() < 0.6:
             continue                                   # not on that panel's dark green bar
         ui = {"start": _mid(c), "tile": None, "tile_on": False, "bait": {}, "bait_on": None,

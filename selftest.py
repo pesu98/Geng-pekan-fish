@@ -293,6 +293,14 @@ def trip_cases():
         bad += not all(got)
         print(f"{'ok  ' if all(got) else 'FAIL'} {name:18s} want={want:7s} got: {r.state} "
               f"{ {k: v for k, v in (r.ui or {}).items() if not isinstance(v, (tuple, dict))} }")
+    # catch card of a small fish: "Lepaskan" is the lit button, "Simpan dalam peti" a dark one
+    frame = np.asarray(Image.open(HERE / "samples" / "keep_release_card.png").convert("RGB"))
+    H, W = frame.shape[:2]
+    for travel in (False, True):
+        r = vision.analyze(frame, travel=travel)
+        ok = r.state == "KEEP" and abs(r.keep_xy[0] / W - 0.915) < 0.01 and abs(r.keep_xy[1] / H - 0.947) < 0.01
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} keep_release_card  want=KEEP    got: {r.state} {r.keep_xy}")
     for name, box, want, _ in CASES:                       # fishing frames must not look like a port screen
         frame = load(HERE / "samples" / f"{name}.jpg", box)
         ok = vision.find_scene(frame) is None and vision.find_full_card(frame) is None
