@@ -399,14 +399,18 @@ class Bot:
                 if ready:
                     click(ui["umpan_tab"], "port: Umpan tab")
             elif self.cfg.bait in ui.get("buy", {}):
+                t["buy_seen"] = now
                 if age >= 0.8 and now - t["buy_at"] >= 0.6:
                     self.act.click(*ui["buy"][self.cfg.bait])
                     t.update(bought=t["bought"] + 1, buy_at=now, progress=now)
                     if t["bought"] >= packs:
                         t["bait"], self.bait_used = True, 0
                         self.log(f"port: bought {packs} pack(s) of {name}")
-            elif age >= 3.0:                           # no card or no gold button for it (not enough Dinar?)
+            elif age >= 3.0 and now - t.get("buy_seen", -9.0) >= 3.0:
+                # no card or no gold button for it, 3 s long (the button blinks when pressed): not enough
+                # Dinar, or no room for more - what is still owed is bought at the next visit
                 t["bait"] = True
+                self.bait_used = max(0, self.bait_used - t["bought"] * BAIT_PACK)
                 self.log(f"port: cannot buy {name} here - bought {t['bought']} of {packs} pack(s)")
         else:
             self.note, t["goal"] = "port: done, casting off", "spot"

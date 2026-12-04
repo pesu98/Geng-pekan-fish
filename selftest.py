@@ -327,9 +327,9 @@ class FakeTrip:
          "spot": (0.4996 * 1620, 0.200 * 911), "quick": (622, 877), "start": (634, 830), "tile": (582, 205),
          "kepala": (706, 780), "kembung": (576, 730), "umpan_tab": (633, 245), "buy": (757, 687)}
 
-    def __init__(self, screen="full", bait_on="kembung", tile_on=False, rows=None):
+    def __init__(self, screen="full", bait_on="kembung", tile_on=False, rows=None, stock=999):
         self.rows, self.row = rows, 0                      # rows: baits in view at each scroll position
-        self.bought = 0
+        self.bought, self.stock, self.bought_at = 0, stock, -9.0   # stock: packs the shop will sell
         self.screen, self.t0 = screen, 0.0
         self.sold = self.fuel = False
         self.tab, self.tile_on, self.bait_on = "jual", tile_on, bait_on
@@ -358,8 +358,8 @@ class FakeTrip:
         if s == "port":
             ui = {"tab": self.tab, "jual_tab": P["jual_tab"], "minyak_tab": P["minyak_tab"], "leave": P["leave"],
                   "umpan_tab": P["umpan_tab"]}
-            if self.tab == "umpan":
-                ui["buy"] = {"kepala": P["buy"]}
+            if self.tab == "umpan":                        # the button blinks after a press, and goes when sold out
+                ui["buy"] = {"kepala": P["buy"]} if self.bought < self.stock and t - self.bought_at > 0.25 else {}
             if self.tab == "jual" and not self.sold:
                 ui["sell"] = P["sell"]
             if self.tab == "minyak" and not self.fuel:
@@ -395,8 +395,8 @@ class FakeTrip:
             self.go("sailing", t)
         elif s == "port" and k in ("jual_tab", "minyak_tab", "umpan_tab"):
             self.tab = k[:-4]
-        elif (s, k, self.tab) == ("port", "buy", "umpan"):
-            self.bought += 1
+        elif (s, k, self.tab) == ("port", "buy", "umpan") and self.bought < self.stock:
+            self.bought, self.bought_at = self.bought + 1, t
         elif (s, k, self.tab) == ("port", "sell", "jual"):
             self.sold = True
         elif (s, k, self.tab) == ("port", "fill", "minyak"):
@@ -507,6 +507,15 @@ def trip_script():
         and "port: bought 3 pack(s) of Kepala Ayam" in logs and logs.index("port: Umpan tab") > logs.index("port: tank is full")
     bad += not ok
     print(f"{'ok  ' if ok else 'FAIL'} trip script         buys bait: {game.bought} packs, stop={why!r}, wrong clicks={game.wrong}")
+
+    game = FakeTrip()                                      # many packs: the blinking button is no reason to give up
+    bot, act, logs, why = run_trip(game, Config(), used=110)
+    game2 = FakeTrip(stock=4)                              # the shop stops selling: the rest is owed next time
+    bot2, act2, logs2, why2 = run_trip(game2, Config(), used=60)
+    ok = why is None and game.bought == 19 and bot.bait_used == 0 and not game.wrong         and why2 is None and game2.bought == 4 and bot2.bait_used == 36 and game2.screen == "line"         and "port: cannot buy Kepala Ayam here - bought 4 of 10 pack(s)" in logs2
+    bad += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} trip script         19 packs through a blinking button: {game.bought}; "
+          f"sold out after 4: {game2.bought}, still owed {bot2.bait_used} baits")
 
     game = FakeTrip()                                      # a fixed number of packs; buying switched off
     bot, act, logs, why = run_trip(game, Config(bait_packs=5))

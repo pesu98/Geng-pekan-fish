@@ -25,6 +25,7 @@ from bot import Bot, Config, Stop
 HERE = Path(__file__).parent
 CONFIG_PATH = HERE / "config.json"
 STOPS_DIR = HERE / "stops"                # pictures of screens the bot could not read (newest 40 kept)
+STATE_PATH = HERE / "state.json"          # what must outlive a restart: baits used since the last purchase
 LOG_PATH = HERE / "autofish.log"          # everything the log box shows, with the date (for a look afterwards)
 CONTROL_PATH = HERE / "control.txt"       # write "start" or "pause" into it: same as pressing the button
 
@@ -258,6 +259,12 @@ class Runner(threading.Thread):
         self.act = DryActions(self.game) if dry else KeyActions(self.game)
         self.bot = Bot(cfg, self.act, self.log)
         self.control_at = 0.0
+        self.bait_saved = 0
+        if not dry:
+            try:
+                self.bait_saved = self.bot.bait_used = max(0, int(json.loads(STATE_PATH.read_text())["bait_used"]))
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         self.unknown_shot = 0          # pictures kept of the screen it cannot read right now
         self.running = False
         self.quit = False
@@ -346,6 +353,12 @@ class Runner(threading.Thread):
                 try:
                     self.bot.tick(r, t0)
                     self.status = self.bot.note
+                    if self.bot.bait_used != self.bait_saved and not self.dry:
+                        self.bait_saved = self.bot.bait_used
+                        try:
+                            STATE_PATH.write_text(json.dumps({"bait_used": self.bait_saved}))
+                        except OSError:
+                            pass
                     since = self.bot.unknown_since     # unreadable for a while: keep a picture of it
                     if since is None:
                         self.unknown_shot = 0

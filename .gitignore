@@ -5,3 +5,4 @@ config.json
 autofish.log
 control.txt
 stops/
+state.json
