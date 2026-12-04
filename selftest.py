@@ -301,6 +301,14 @@ def trip_cases():
         ok = r.state == "KEEP" and abs(r.keep_xy[0] / W - 0.915) < 0.01 and abs(r.keep_xy[1] / H - 0.947) < 0.01
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} keep_release_card  want=KEEP    got: {r.state} {r.keep_xy}")
+    # catch card whose cream button is shaded towards gold on the right (seen on a Gred A fish)
+    frame = np.asarray(Image.open(HERE / "samples" / "keep_card_shaded.png").convert("RGB"))
+    H, W = frame.shape[:2]
+    for travel in (False, True):
+        r = vision.analyze(frame, travel=travel)
+        ok = r.state == "KEEP" and abs(r.keep_xy[0] / W - 0.913) < 0.01 and abs(r.keep_xy[1] / H - 0.947) < 0.01
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} keep_card_shaded   want=KEEP    got: {r.state} {r.keep_xy}")
     for name, box, want, _ in CASES:                       # fishing frames must not look like a port screen
         frame = load(HERE / "samples" / f"{name}.jpg", box)
         ok = vision.find_scene(frame) is None and vision.find_full_card(frame) is None

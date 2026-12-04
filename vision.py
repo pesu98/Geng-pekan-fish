@@ -357,13 +357,15 @@ def find_keep_button(frame):
     x0, y0 = int(W * 0.45), int(H * 0.78)
     a = frame[y0:, x0:].astype(np.int16)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    m = (r >= 222) & (g >= 186) & (g <= 242) & (b >= 132) & (b <= 212) \
-        & (r - b >= 35) & (r - b <= 100) & (r >= g)
+    # the button is shaded: pale cream on the left, nearly gold at its bottom right corner
+    m = (r >= 222) & (g >= 186) & (g <= 242) & (b >= 116) & (b <= 212) \
+        & (r - b >= 35) & (r - b <= 112) & (r >= g)
     rows = m.sum(axis=1)
     hit = np.flatnonzero(rows >= W * 0.06)
     if hit.size < H * 0.025:
         return _keep_dark(frame)
-    splits = np.split(hit, np.flatnonzero(np.diff(hit) > 2) + 1)
+    # the rows its label is written on can fall short: they do not split the button in two
+    splits = np.split(hit, np.flatnonzero(np.diff(hit) > max(2, H * 0.016)) + 1)
     run = max(splits, key=len)
     band = m[run[0]:run[-1] + 1]
     cols = np.flatnonzero(band.mean(axis=0) >= 0.5)
