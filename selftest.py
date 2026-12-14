@@ -1316,7 +1316,8 @@ def restart_script():
         print(f"{'ok  ' if ok else 'FAIL'} {name:18s} want=START {step}  got: {got[0].state} {got[0].ui}")
     n = 0
     for p in sorted((HERE / "samples").glob("*.*")):       # nothing else may look like one of them
-        if p.suffix in (".png", ".jpg") and not p.name.startswith("start_"):
+        # (town_tip is the town itself, Pergi in sight behind a tip card - the notice is read first)
+        if p.suffix in (".png", ".jpg") and not p.name.startswith(("start_", "town_tip")):
             n += 1
             if vision.find_start(np.asarray(Image.open(p).convert("RGB"))) is not None:
                 bad += 1
