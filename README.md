@@ -29,10 +29,8 @@ it. It takes the same options (`AutoFisher.exe --dry-run`, `--start`, `check`) a
 window, so `check` only writes `check.png`. Build it again after changing the code or
 `labels.npz`.
 
-The side-by-side build is `AutoFisher-Console.exe`. Run `build.bat console` to rebuild that edition.
-The Mekong time update can be built alongside the running console with `build.bat mekong`
-(`AutoFisher-Mekong.exe`). At each Mekong departure the bot confirms Malam or Maghrib
-before pressing Pergi memancing. The recorded Mekong form offers Malam bulan penuh.
+There is one build, `AutoFisher.exe`; close it before running `build.bat`.
+At each Mekong departure the bot confirms Malam or Maghrib before pressing Pergi memancing. The recorded Mekong form offers Malam bulan penuh.
 The Session tab shows the destination, fishing and travel stages, completed trips and recent actions.
 Start and Pause control the session. Trip settings holds the destination, tackle and full-basket policy.
 

@@ -510,7 +510,7 @@ Home spots only so far (Sungai Pusaka tested); the worlds' Lontar screen is stil
   `Bot._time_off` looks every 20 s on the fishing screen and leaves for the sea map when the time is
   another one. Background mode only; never in the other worlds. Self-test: "time of day" cases.
   [ ] NOT seen live yet: the sea map's clock element and its list are found by text (the clock's own
-  text, a dialog with "waktu" in it) - built as AutoFisher-Time.exe (`build.bat time`) on 12-13 23:56.
+  text, a dialog with "waktu" in it) - first built on 12-13 23:56; part of AutoFisher.exe since 12-14.
 - Fight hung 23:43-23:54 (Jenahak, "PENAT", 3 m, needle under the green, only HENTAK now and then): the
   page had lost the held Space - it began when a helper script attached to the bot's Chrome (DevTools).
   One Space-down from outside landed the fish in 2 s. `_fight` now lets go and presses again when it
