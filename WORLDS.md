@@ -524,3 +524,10 @@ Home spots only so far (Sungai Pusaka tested); the worlds' Lontar screen is stil
 - If the wanted time arrives by itself while the list is up, the bot presses "Tutup".
 - Not seen live: the check while fishing (`_time_off`) - the clock stands still on the fishing screen.
 - At the title a "Ada dua simpanan" (phone save / Google save) question can come up. The bot stops there; which save to keep is the player's choice.
+
+### Control window: the bait list follows the spot (2026-12-14)
+
+- `bot.WORLD_BAITS` / `spot_baits(spot)`: Kenyir, Rajang and Mekong list only their own baits, under the local names
+  (Mekong: Udang Sungai, Ikan Riel Hidup, Cacing Tanah, Kepala Ayam, Buah Hutan, Doh Roti).
+- Choosing a spot refills both bait menus; a bait the place does not list falls back to "leave as it is".
+- The names come from the setup panel as recorded on 2026-12-05/06; not read again from the game today.

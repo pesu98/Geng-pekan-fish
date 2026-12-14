@@ -174,6 +174,21 @@ BAIT_INFO = {"kepala": ("Kepala Ayam", 6), "kembung": ("Kembung Hidup", 6), "uda
 # Hidup, "Doh Roti" Roti - and they are bought at the home port like any other: see WORLDS.md)
 BAITS = {k: v[0] for k, v in BAIT_INFO.items()}
 BAIT_PACK = {k: v[1] for k, v in BAIT_INFO.items()}
+# world -> the baits its setup panel lists, under the names they carry there (in the panel's order).
+# A world that is not here (the home sea, Semporna) lists the home baits under the home names.
+WORLD_BAITS = {
+    "kenyir": {"udang_hidup": "Udang Sungai", "cacing": "Cacing Tanah", "kepala": "Hati Ayam",
+               "ara": "Buah Ara Hutan", "kelapa": "Isi Kelapa"},
+    "rajang": {"udang_hidup": "Udang Sungai", "cacing": "Cacing Tanah", "ara": "Buah Hutan", "roti": "Roti"},
+    "mekong": {"udang_hidup": "Udang Sungai", "tamban": "Ikan Riel Hidup", "cacing": "Cacing Tanah",
+               "kepala": "Kepala Ayam", "ara": "Buah Hutan", "roti": "Doh Roti"},
+}
+
+
+def spot_baits(spot):
+    """The baits the control window offers for a fishing spot: key -> the name the game shows there."""
+    world = WORLD_SPOTS[spot][1] if spot in WORLD_SPOTS else None
+    return dict(WORLD_BAITS.get(world, BAITS))
 
 
 # Fishing techniques (the tiles on the setup panel) the bot can play: key -> name in the game.

@@ -27,7 +27,7 @@ from pathlib import Path
 
 import vision
 import winio
-from bot import (BAITS, LURE_STYLES, PLACES, SEA_TIMES, SPOT_NO_TECH, SPOTS, TECH_HINT, WORLD_NO_PLAY, WORLD_SPOTS, WORLDS, TECHS, Bot, Config, Stop, bait_order, spot_depths,
+from bot import (BAITS, LURE_STYLES, PLACES, SEA_TIMES, SPOT_NO_TECH, SPOTS, TECH_HINT, WORLD_NO_PLAY, WORLD_SPOTS, WORLDS, TECHS, Bot, Config, Stop, bait_order, spot_baits, spot_depths,
                  technique)
 
 # settings, log and pictures live next to the program - next to the .exe when built as one
@@ -607,6 +607,7 @@ def run_gui(cfg, dry, start=False):
             switching.clear()
         save_config(cfg)
         show_tech()
+        fill_baits()
 
     # ---- how to fish: the technique tile the bot picks on the game's setup panel
     tech_var = tk.StringVar(value=TECHS[technique(cfg)])
@@ -728,15 +729,19 @@ def run_gui(cfg, dry, start=False):
     row3 = tk.Frame(settings)
     row3.pack(padx=10, fill="x")
     tk.Label(row3, text="      Bait:", font=ui).pack(side="left")
-    bait_names = {**BAITS, "": "leave as it is"}
-    backup_names = {**BAITS, "": "none"}
+    bait_names = {**spot_baits(cfg.spot), "": "leave as it is"}     # the spot's own list, under its names
+    backup_names = {**spot_baits(cfg.spot), "": "none"}
+    if cfg.bait not in bait_names:                     # (a saved bait this spot does not list: the game's pick)
+        cfg.bait = ""
+    if cfg.bait_backup not in backup_names and cfg.bait_backup != "auto":
+        cfg.bait_backup = ""
     bait_var = tk.StringVar(value=bait_names.get(cfg.bait, bait_names[""]))
     backup_var = tk.StringVar()
 
     def show_backup():
         """The second choice as the bot will use it ("auto" resolved; never the same as the first)."""
         order = bait_order(cfg)
-        backup_var.set(backup_names[order[1] if len(order) > 1 else ""])
+        backup_var.set(backup_names.get(order[1] if len(order) > 1 else "", backup_names[""]))
 
     def bait_changed(*_):
         cfg.bait = next(k for k, v in bait_names.items() if v == bait_var.get())
@@ -755,12 +760,27 @@ def run_gui(cfg, dry, start=False):
     bait_var.trace_add("write", bait_changed)
     backup_var.trace_add("write", backup_changed)
     bait_menu = tk.OptionMenu(row3, bait_var, *bait_names.values())
-    bait_menu.config(font=ui, width=13, pady=0)
+    bait_menu.config(font=ui, width=15, pady=0)
     bait_menu.pack(side="left", padx=(4, 0))
     tk.Label(row3, text="  if there is none left:", font=ui).pack(side="left")
     backup_menu = tk.OptionMenu(row3, backup_var, *backup_names.values())
-    backup_menu.config(font=ui, width=13, pady=0)
+    backup_menu.config(font=ui, width=15, pady=0)
     backup_menu.pack(side="left", padx=(4, 0))
+
+    def fill_baits():
+        """Another spot: the two bait lists become that place's own (a river has fewer baits, under local
+        names). A bait the place does not list is dropped from the choice."""
+        names = spot_baits(cfg.spot)
+        for menu, var, table, none in ((bait_menu, bait_var, bait_names, "leave as it is"),
+                                       (backup_menu, backup_var, backup_names, "none")):
+            table.clear()
+            table.update({**names, "": none})
+            menu["menu"].delete(0, "end")
+            for label in table.values():
+                menu["menu"].add_command(label=label, command=tk._setit(var, label))
+        if cfg.bait_backup not in names and cfg.bait_backup != "auto":
+            cfg.bait_backup = ""
+        bait_var.set(bait_names.get(cfg.bait, bait_names[""]))     # (saves, and shows the second choice)
 
     row4 = tk.Frame(settings)
     row4.pack(padx=10, fill="x")
