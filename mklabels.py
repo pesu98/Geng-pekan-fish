@@ -49,6 +49,7 @@ def runs(v, gap):
 SPEC = {
     "town_reload": ("town_update", 584, 790, 704, 810, dark, 2),
     "town_later": ("town_update", 729, 789, 785, 810, white, 1),
+    "town_nanti": ("town_gift", 622, 578, 680, 606, white, 1),               # "Nanti" on a gift notice's teal button
     "daily_surau": ("town_daily", 1433, 586, 1541, 606, dark, 3),
     "daily_close": ("town_daily", 1347, 587, 1400, 608, white, 1),
     "belayar_ke": ("trip_dialog", 585, 792, 779, 816, dark, 2),

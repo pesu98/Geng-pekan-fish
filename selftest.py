@@ -2381,6 +2381,16 @@ def full_return_routes():
     from bot import Config, SPOTS, WORLD_SPOTS
     bad = 0
     notices = {}
+    # a gift card over the town (teal "Nanti" beside the gold offer) and a tip card at the bottom
+    # (gold "Tunjuk di peta", "Nanti" beside it): later, and on to the sea
+    for name, button in (("town_gift", (649, 592)), ("town_tip", (764, 800))):
+        frame = np.asarray(Image.open(HERE / "samples" / f"{name}.png").convert("RGB"))
+        for travel in (False, True):
+            r = vision.analyze(frame, travel=travel)
+            ok = r.state == "START" and r.ui["step"] == "notice" and r.ui["say"] == "Nanti" \
+                and np.linalg.norm(np.subtract(r.ui["go"], button)) <= 4
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} {name:19s} want=START   got: {r.state} {r.ui}")
     for name, label, button in (("town_update", "Nanti", (756, 800)), ("town_daily", "Tutup", (1375, 598))):
         frame = np.asarray(Image.open(HERE / "samples" / (name + ".png")).convert("RGB"))
         r = vision.analyze(frame, travel=True)

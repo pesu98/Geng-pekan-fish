@@ -1285,6 +1285,22 @@ def find_town_notice(frame):
         score, x, y = find_label(frame, dismiss, tuple(v * k for v in close_box), dark=False)
         if score >= 0.88:
             return {"step": "notice", "go": (x, y), "say": label}
+    # the same card with another tip on it ("Dah cuba 4x4 Masuk Hutan?" - gold "Tunjuk di peta"): whatever
+    # the gold button offers, "Nanti" beside it closes the card
+    x0, y0, x1, y1 = (int(v * k) for v in (571, 776, 711, 827))
+    if _gold(frame[y0:y1:3, x0:x1:3]).mean() >= 0.4:
+        score, x, y = find_label(frame, "town_later", tuple(v * k for v in (715, 776, 804, 827)), dark=False)
+        if score >= 0.8:
+            return {"step": "notice", "go": (x, y), "say": "Nanti"}
+    # a gift or news card in the middle of the town ("Helang 135 untuk semua!"): a small teal "Nanti"
+    # with the gold button of the offer right beside it - later, the bot is on its way to sea
+    H, W = frame.shape[:2]
+    for t in _boxes(frame, _teal, (0.25, 0.40, 0.75, 0.90), 0.03, 0.03, 0.6):
+        beside = frame[int(t[1]):int(t[3]):3, int(t[2] + 0.006 * W):int(t[2] + 0.12 * W):3]
+        if t[2] - t[0] > 0.08 * W or not beside.size or _gold(beside).mean() < 0.3:
+            continue
+        if find_label(frame, "town_nanti", t, dark=False)[0] >= 0.88:
+            return {"step": "notice", "go": _mid(t), "say": "Nanti"}
     return None
 
 
