@@ -531,3 +531,28 @@ Home spots only so far (Sungai Pusaka tested); the worlds' Lontar screen is stil
   (Mekong: Udang Sungai, Ikan Riel Hidup, Cacing Tanah, Kepala Ayam, Buah Hutan, Doh Roti).
 - Choosing a spot refills both bait menus; a bait the place does not list falls back to "leave as it is".
 - The names come from the setup panel as recorded on 2026-12-05/06; not read again from the game today.
+
+### Stock up: about 1000 pieces of every bait in one trip (2026-12-14)
+
+- Control window, Trip settings: "Stock up: about [1000] of every bait at the shop" + "Buy now" (`Config.stock_pcs`, `Bot.stock_up`).
+- The bot goes when it is next waiting for a bite: Ah Seng's shop from another world, the home port from the home sea.
+  It sells the catch, then buys the 11 baits one after the other, each paid for by itself, and returns to the spot.
+- 1000 of each is 1193 packs, about 10,600 Dinar at the prices recorded above, and roughly 20-30 minutes of clicking.
+- If the shop takes no more of a bait, the bot pays for what is in the basket and goes on to the next one.
+- Self-test only (three baits, 50 pcs). NOT seen in the real game yet.
+
+### Stock up: seen live 2026-12-14 (21:23 - 22:03)
+
+- From Mekong the bot went to the HOME PORT (not Ah Seng's shop) and bought with "Beli", one click a pack, about 1.4 s each.
+  All 11 baits, about 1000 pcs of each, then back to Bibir Lubuk and fishing. The Ah Seng path is self-test only.
+- First run stopped after 6 baits on "port run is taking more than 15 minutes": that limit no longer applies to a stock trip.
+- `--stock` / `--stock=key,key` on the command line does what "Buy now" does.
+- Jetty card during an event ("Pancing Serentak" is the gold button): "Turun laut naik bot" is teal. New label `turun_w`
+  (sample `start_jeti4.png`), looked for anywhere on the card. Seen live twice.
+
+### Mekong bait names, 2026-12-15
+
+- The game now calls Mekong's live bait "Ikan Umpan Hidup" (it was "Ikan Riel Hidup"); the bot did not find the chip and
+  stopped at the setup panel ("no Tamban Hidup on the bait list"). New chip label `tamban2b`, sample `w_mekong_setup2.png`.
+- Mekong's Dasar list as seen: Udang Sungai, Ikan Umpan Hidup, Cacing Tanah, Kepala Ayam, Buah Hutan, Isi Kelapa, Doh Roti.
+  `WORLD_BAITS["mekong"]` follows it (Isi Kelapa added).

@@ -478,7 +478,7 @@ class Runner(threading.Thread):
             self.io.close()
 
 
-def run_gui(cfg, dry, start=False):
+def run_gui(cfg, dry, start=False, stock=None):
     import tkinter as tk
     from tkinter import ttk
 
@@ -790,6 +790,19 @@ def run_gui(cfg, dry, start=False):
     number_box(row4, "buy_bait_pcs", 4, 0, 600, whole=True).pack(side="left", padx=(4, 2))
     tk.Label(row4, text="bait", font=ui).pack(side="left")
 
+    # ---- stock up: one trip that buys about this much of EVERY bait the shop sells
+    row4b = tk.Frame(settings)
+    row4b.pack(padx=10, fill="x")
+    tk.Label(row4b, text="Stock up: about", font=ui).pack(side="left")
+    number_box(row4b, "stock_pcs", 5, 1, 5000, whole=True).pack(side="left", padx=(4, 2))
+    tk.Label(row4b, text="of every bait at the shop", font=ui).pack(side="left")
+
+    def stock_now(keys=None):
+        runner.bot.stock_up(keys)
+        runner.log(f"stock up asked for: about {int(cfg.stock_pcs)} pcs of each of {len(runner.bot.stock)} baits - "
+                   "the bot goes when it is next waiting for a bite" + ("" if runner.running else " (press Start)"))
+
+    ttk.Button(row4b, text="Buy now", command=stock_now).pack(side="left", padx=(8, 0))
     pump_s = cfg.pump_every_s if cfg.pump_every_s > 0 else 0.8
     switches = [   # label, read, write
         ("Lower all the way to the seabed (when depth is 0)", "lower_to_bottom", None),
@@ -853,6 +866,8 @@ def run_gui(cfg, dry, start=False):
         root.after(100, refresh)
 
     runner.start()
+    if stock is not None:                              # --stock[=key,key]: as if "Buy now" had been pressed
+        stock_now(stock)
     if start:                                          # --start: no F8 needed, and put the game in front
 
         def go():
@@ -934,7 +949,8 @@ def main():
             return 1
         print("Sign in to the game in the window that opened, then close that window and start the bot.")
         return 0
-    run_gui(cfg, dry="--dry-run" in args, start="--start" in args)
+    run_gui(cfg, dry="--dry-run" in args, start="--start" in args,
+            stock=next(([k for k in a[8:].split(",") if k] for a in args if a == "--stock" or a.startswith("--stock=")), None))
     return 0
 
 

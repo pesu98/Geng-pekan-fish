@@ -1331,6 +1331,11 @@ def find_start(frame):
         # (since the dialog got "Kapal persiaran" and more its buttons are drawn some 5 % bigger)
         if find_label(frame, "turun", g, sizes=(1.0, 1.05, 1.06))[0] >= 0.7:
             return "START", {"step": "jetty", "go": _mid(g), "say": "Turun laut naik bot"}
+    # (2026-12-14: with "Pancing Serentak" as the dialog's gold button, "Turun laut naik bot" is a teal one)
+    # Events add buttons and move the others about, so the words are looked for anywhere on the dialog.
+    sc, x, y = find_label(frame, "turun_w", (540 * k, 470 * k, 1080 * k, 860 * k), dark=False, sizes=(1.0, 1.05, 0.95))
+    if sc >= 0.9:
+        return "START", {"step": "jetty", "go": (x, y), "say": "Turun laut naik bot"}
     if find_label(frame, "pergi_mana", (900 * k, 30 * k, 1140 * k, 85 * k))[0] >= 0.7:
         # the tiles move down a row when the menu has something under "Sekarang"
         sc, x, y = find_label(frame, "memancing", (920 * k, 90 * k, 1600 * k, 420 * k))

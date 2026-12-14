@@ -1,4 +1,4 @@
-﻿"""Offline check of vision.py against saved game frames.
+"""Offline check of vision.py against saved game frames.
 
     python selftest.py                 # run the bundled samples
     python selftest.py shot.png l t w h   # analyse any screenshot; l t w h = stage box in it
@@ -1297,6 +1297,7 @@ START_FRAMES = [   # sample -> step and the button to click, in px (1620 x 911);
     ("start_memancing", ("jetty", (668, 710))),
     ("start_jeti2", ("jetty", (668, 615))),           # v0.6.380: more events on the dialog, its first button sits higher
     ("start_jeti3", ("jetty", (672, 640))),           # 2026-12-12: "Kapal persiaran" added, the buttons some 5 % bigger
+    ("start_jeti4", ("jetty", (672, 638))),           # 2026-12-14: an event has the gold button, "Turun laut naik bot" is teal
     ("start_ship", ("ship", (70, 45))),               # the cruise ship's deck: "< Jeti" leads back to the jetty
     ("start_saves", ("saves", (598, 570))),         # "Ada dua simpanan", and the game says the two are the same
     ("start_cari", ("search", (643, 148))),          # the search panel, "Ah Seng" typed: the row of his shop
@@ -2272,7 +2273,7 @@ class FakeWorld:
             self.wrong.append(("typed with no field", text))
 
 
-def run_world(game, cfg, seconds=120.0, typing=False, at=None, until=None):
+def run_world(game, cfg, seconds=120.0, typing=False, at=None, until=None, prep=None):
     """typing: the bot can put text into the game (its own Chrome window); at: the spot it knows the
     boat to be at; until(bot, game): when to end (default: fishing at the chosen spot)."""
     from bot import Bot, Stop
@@ -2282,6 +2283,8 @@ def run_world(game, cfg, seconds=120.0, typing=False, at=None, until=None):
     bot = Bot(cfg, act, log=logs.append)
     bot.reset(0.0)
     bot.at_spot = at
+    if prep:
+        prep(bot)
     until = until or (lambda bot, game: game.screen == "line" and bot.trip is None and bot.at_spot == cfg.spot)
     t, why, seen, typed, wheeled = 0.0, None, 0, 0, 0
     try:
@@ -2540,11 +2543,11 @@ def shop_script():
     from bot import WORLD_SPOTS, Config
     bad = 0
 
-    def run(label, game, spot, want, bought, typing=True, cfg=None, sold=0, stop=None, never=(), seconds=240.0):
+    def run(label, game, spot, want, bought, typing=True, cfg=None, sold=0, stop=None, never=(), seconds=240.0, prep=None):
         nonlocal bad
         cfg = cfg or Config(spot=spot, bait=game.bait, pump_every_s=0)
         done = lambda bot, g: g.screen == "line" and bot.trip is None and (g.bought or stop is not None)   # noqa: E731
-        bot, act, logs, why = run_world(game, cfg, seconds, typing=typing, at=spot, until=done)
+        bot, act, logs, why = run_world(game, cfg, seconds, typing=typing, at=spot, until=done, prep=prep)
         it = iter(logs)
         missing = [m for m in want if not any(m == got for got in it)]      # in this order, other lines between
         ok = (not missing and not game.wrong and game.bought == bought and game.sold == sold
@@ -2586,6 +2589,17 @@ def shop_script():
          "Ke Ah Seng", "shop: catch sold", "shelf: Buah Ara", "shop: bought 6 packs of Buah Ara (60 pcs)",
          "Pergi memancing (Sungai Mekong)", "Mula memancing", "fishing again"],
         {"ara": 6}, sold=5, cfg=Config(spot="mekong_bibir", bait="", pump_every_s=0))
+    # "stock up" from the control window: one trip, every bait asked for, each paid for by itself
+    game = FakeWorld("mekong", "mekong_bibir", fish=5, bait="cacing")
+    run("Mekong, stock up: three baits, about 50 pcs of each", game, "mekong_bibir",
+        ["stock up: off to Ah Seng's shop for about 50 pcs of each of 3 baits", "Ke Ah Seng", "shop: catch sold",
+         "shelf: Kepala Ayam", "shop: bought 9 packs of Kepala Ayam (54 pcs)",
+         "shelf: Cacing Laut", "shop: bought 4 packs of Cacing Laut (60 pcs)",
+         "shelf: Buah Ara", "shop: bought 5 packs of Buah Ara (50 pcs)", "stock up: done",
+         "Pergi memancing (Sungai Mekong)", "Mula memancing", "fishing again"],
+        {"kepala": 9, "cacing": 4, "ara": 5}, sold=5, seconds=600.0,
+        cfg=Config(spot="mekong_bibir", bait="cacing", pump_every_s=0, stock_pcs=50),
+        prep=lambda b: b.stock_up(("kepala", "cacing", "ara")))
     # a line that stays silent, fish in the chest: the session card's "Ke Ah Seng" opens his counter
     game = FakeWorld("semporna", "semporna_unjam", fish=3, bait="cacing")
     run("Semporna, no bite, 3 fish: Ke Ah Seng", game, "semporna_unjam",

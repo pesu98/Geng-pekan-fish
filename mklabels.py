@@ -1,4 +1,4 @@
-﻿"""Cut the button / chip label shapes the bot recognises (vision.find_label) out of the
+"""Cut the button / chip label shapes the bot recognises (vision.find_label) out of the
 1620x911 stage frames in samples/  ->  labels.npz  (bool masks, text = True).
 
     python mklabels.py
@@ -112,6 +112,7 @@ SPEC.update({
     "pergi_mana": ("start_pergi", 918, 40, 1115, 75, white, 3),
     "memancing": ("start_pergi", 995, 222, 1095, 248, white, 1),
     "turun": ("start_jeti", 590, 696, 745, 722, dark, 4),
+    "turun_w": ("start_jeti4", 588, 624, 756, 654, white, 4),               # the same words, white on teal (2026-12-14)
     # "Ada dua simpanan" (a save on this device and one online): its gold button, and the line under the
     # two cards when they are the same: "Dua-dua simpanan sama. Teruskan main dengan simpanan ni."
     "teruskan2": ("start_saves", 545, 555, 650, 585, dark, 1),
@@ -180,6 +181,7 @@ SPEC.update({
     "ara2a": ("w_kenyir_dasar", 547, 480, 660, 506, white, 3),               # Buah Ara Hutan
     "ara2b": ("w_mekong_setup", 422, 518, 510, 544, white, 2),               # Buah Hutan
     "tamban2a": ("w_mekong_setup", 578, 416, 690, 442, white, 3),            # Ikan Riel Hidup
+    "tamban2b": ("w_mekong_setup2", 583, 418, 714, 444, white, 3),           # Ikan Umpan Hidup (its name since 2026-12-15)
     "roti2": ("w_kenyir_pelampung", 422, 480, 458, 506, white, 1),           # Roti
     "roti2a": ("w_mekong_setup", 563, 518, 632, 544, white, 2),              # Doh Roti
     "roti3": ("w_port_bait", 464, 473, 505, 499, white, 1),                  # ... and its card in the port's shop

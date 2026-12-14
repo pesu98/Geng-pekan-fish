@@ -46,6 +46,7 @@ class Config:
     keep_min_dinar: float = 100.0      # keep only fish the card prices at this many Dinar or more, let the rest go
                                        # (0 = off: keep everything, apart from release_small)
     buy_bait_pcs: int = 60             # at the port, after selling and fuel: buy this much of the chosen bait (0 = none)
+    stock_pcs: int = 1000              # "stock up" (Bot.stock_up): about this many pieces of every bait in one go
     sell_when_full: bool = True        # basket full: sail to the port, sell, come back (False: stop and beep)
     release_when_full: bool = False    # basket full: let the new fish go instead (the card's "Lepaskan <fish>") and
                                        # fish on - no port run for a full basket; the chest stays as it is
@@ -170,7 +171,7 @@ BAIT_INFO = {"kepala": ("Kepala Ayam", 6), "kembung": ("Kembung Hidup", 6), "uda
              "cacing": ("Cacing Laut", 15), "ketam": ("Ketam Kecil", 6), "kelapa": ("Isi Kelapa", 10),
              "ara": ("Buah Ara", 10), "roti": ("Roti", 20)}
 # (the other worlds fish with the same baits under their own names - "Udang Sungai" is Udang Hidup,
-# "Cacing Tanah" Cacing Laut, "Hati Ayam" Kepala Ayam, "Buah Hutan" Buah Ara, "Ikan Riel Hidup" Tamban
+# "Cacing Tanah" Cacing Laut, "Hati Ayam" Kepala Ayam, "Buah Hutan" Buah Ara, "Ikan Umpan Hidup" (once "Ikan Riel Hidup") Tamban
 # Hidup, "Doh Roti" Roti - and they are bought at the home port like any other: see WORLDS.md)
 BAITS = {k: v[0] for k, v in BAIT_INFO.items()}
 BAIT_PACK = {k: v[1] for k, v in BAIT_INFO.items()}
@@ -180,8 +181,8 @@ WORLD_BAITS = {
     "kenyir": {"udang_hidup": "Udang Sungai", "cacing": "Cacing Tanah", "kepala": "Hati Ayam",
                "ara": "Buah Ara Hutan", "kelapa": "Isi Kelapa"},
     "rajang": {"udang_hidup": "Udang Sungai", "cacing": "Cacing Tanah", "ara": "Buah Hutan", "roti": "Roti"},
-    "mekong": {"udang_hidup": "Udang Sungai", "tamban": "Ikan Riel Hidup", "cacing": "Cacing Tanah",
-               "kepala": "Kepala Ayam", "ara": "Buah Hutan", "roti": "Doh Roti"},
+    "mekong": {"udang_hidup": "Udang Sungai", "tamban": "Ikan Umpan Hidup", "cacing": "Cacing Tanah",
+               "kepala": "Kepala Ayam", "ara": "Buah Hutan", "kelapa": "Isi Kelapa", "roti": "Doh Roti"},
 }
 
 
@@ -271,6 +272,7 @@ class Bot:
         self.trips = 0
         self.saved = 0                 # protected animals set free
         self.bait_fetched = False      # a silent line already sent the bot for bait; cleared by the next bite
+        self.stock = None              # baits a stock-up trip is still to be started for (see stock_up)
         self.at_spot = None            # the spot the sea map last named (see vision.find_spot); None = not known
         self.bait_cfg = None           # cfg.bait when the bait was last chosen on the setup panel; None = not looked yet
         self.reset(0.0)
@@ -499,6 +501,16 @@ class Bot:
                 self._trip_start(now, "spot", away=True)
                 self.trip.update(why="changing spot" if self.at_spot else "checking the spot", leave=Stop(
                     f"cannot leave the fishing screen for {name} - sail there yourself, then press F8"))
+                return
+            if self.stock and r.back_xy is not None and not self.dry:
+                # "Stock up" was pressed in the control window: one trip to the shop (Ah Seng's from
+                # another world, else the home port) that buys every bait, one after the other
+                todo, self.stock = self.stock, None
+                self.log(f"stock up: off to {'Ah Seng' + chr(39) + 's shop' if self._shop_run({}) else 'the port'} "
+                         f"for about {int(cfg.stock_pcs)} pcs of each of {len(todo)} baits")
+                self._trip_start(now, "port", away=False)
+                self.trip.update(stock=todo, buykey=todo[0], bait=False,
+                                 leave=Stop("stock up: cannot leave the fishing screen - press F8 to go on fishing"))
                 return
             if self._time_off(r, now):
                 return
@@ -1269,7 +1281,7 @@ class Bot:
             return
         if st != "BOAT":
             self._helm(0, False)                       # (only a boat view steers, see _world)
-        if now - t["t0"] > (900 if world else 600) and not self.dry:
+        if now - t["t0"] > (900 if world else 600) and not self.dry and not t.get("stock"):   # (stocking up takes long)
             raise Stop(f"port run is taking more than {15 if world else 10} minutes - take over, then press F8")
         key = (st, ui.get("label"), ui.get("sailing"), ui.get("tab"), "sell" in ui, "fill" in ui,
                ui.get("tile_on"), ui.get("bait_on"), ui.get("spot"), ui.get("step"), ui.get("tile_pick"),
@@ -1757,6 +1769,7 @@ class Bot:
                 t["bait"] = True
                 self.log(f"shop: bought {b['n']} pack{'s' * (b['n'] != 1)} of {BAITS[self._bk()]} "
                          f"({b['n'] * BAIT_PACK[self._bk()]} pcs)")
+                self._stock_next(t)
         errands = t["goal"] == "port" and self._shop_run(t)
         if errands and t["sold"] and t["bait"]:
             t["goal"], errands = "spot", False
@@ -1793,8 +1806,8 @@ class Bot:
             t["bait"] = True
             return
         name, pack = BAITS[self._bk()], BAIT_PACK[self._bk()]
-        packs = -(-int(cfg.buy_bait_pcs) // pack)
         b = t.setdefault("buy", {"n": 0, "last": -9.0, "down": -1, "pending": None, "card": False, "paying": False})
+        packs = b.get("want") or -(-self._pcs(t) // pack)
         self.note = f"shop: buying {name} ({b['n']}/{packs} packs)"
         if b["n"] == 0 and b["pending"] is None:
             if ui.get("basket") is None:               # the pill is not there to read: wait for it
@@ -1811,6 +1824,15 @@ class Bot:
                     if ui["body"] != b["pending"]:     # "... k pek dalam bakul": it went in
                         b["n"] += 1
                         b["pending"], t["progress"] = None, now
+                    elif now - b["last"] > 5.0 and t.get("stock"):
+                        # stocking up: the shop takes no more of this one - pay for what is in the
+                        # basket (or, with nothing in it, leave this bait out) and go on
+                        self.log(f"shop: no more {name} goes into the basket after {b['n']} packs")
+                        b["pending"] = None
+                        if b["n"]:
+                            b["want"] = b["n"]
+                        else:
+                            self._stock_next(t)
                     elif now - b["last"] > 5.0:
                         raise Stop(f"Ah Seng's shop does not put {name} into the basket (not enough Dinar?) - "
                                    "buy bait yourself, go back to the spot, then press F8")
@@ -1841,6 +1863,7 @@ class Bot:
                     else:
                         t["bait"] = True
                         self.log(f"shop: no {name} on Ah Seng's shelves - going on without buying")
+                        self._stock_next(t)
             elif counter:
                 if ready and "rak" in ui:
                     click(ui["rak"], "Lihat rak")
@@ -1881,7 +1904,7 @@ class Bot:
         """Port panel, Umpan tab: one click on the bait's "Beli" button buys one pack (6 to 20 pieces)."""
         cfg = self.cfg
         name, pack = BAITS[self._bk()], BAIT_PACK[self._bk()]
-        packs = -(-int(cfg.buy_bait_pcs) // pack)
+        packs = -(-self._pcs(t) // pack)
         b = t.setdefault("buy", {"n": 0, "last": -9.0, "down": 0})
         self.note = f"port: buying {name} ({b['n']}/{packs} packs)"
         if ui["tab"] != "umpan":
@@ -1891,6 +1914,7 @@ class Bot:
         if b["n"] >= packs:
             t["bait"] = True
             self.log(f"port: bought {packs} packs of {name} ({packs * pack} pcs)")
+            self._stock_next(t)
             return
         xy = ui.get("buy", {}).get(self._bk())
         if xy is None:                                 # its card is further down the shop, or not sold here
@@ -1901,6 +1925,7 @@ class Bot:
                 else:
                     t["bait"] = True
                     self.log(f"port: no {name} in the bait shop - going on without buying")
+                    self._stock_next(t)
             return
         if self.dry:
             click(xy, f"Beli {name}, {packs} times")
@@ -2061,6 +2086,30 @@ class Bot:
             t["started"] = now
             if not self.dry:
                 self.bait_cfg = cfg.bait               # the choice in the control window is the one on the hook
+
+    def stock_up(self, keys=None):
+        """Asked for in the control window: on the next quiet moment at the rod, go and buy about
+        cfg.stock_pcs pieces of every bait the shop sells (`keys`: only those)."""
+        self.stock = [k for k in (keys or BAITS) if k in BAITS] or None
+
+    def _pcs(self, t):
+        """How many pieces of the bait in hand this trip buys."""
+        return int(self.cfg.stock_pcs if t.get("stock") else self.cfg.buy_bait_pcs)
+
+    def _stock_next(self, t):
+        """A stock-up trip is through with one bait: on to the next one. -> True while there is one."""
+        todo = t.get("stock")
+        if not todo:
+            return False
+        todo.pop(0)
+        t.pop("buy", None)
+        if not todo:
+            t.pop("stock")
+            t["t0"] = t["progress"]                 # the way back gets the usual time
+            self.log("stock up: done")
+            return False
+        t["buykey"], t["bait"] = todo[0], False
+        return True
 
     def _bk(self):
         """The bait a port run buys: the one chosen in the control window; with none chosen there
