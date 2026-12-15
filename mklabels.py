@@ -172,6 +172,7 @@ SPEC.update({
     "ekspedisi_m": ("start_pergi2", 990, 298, 1110, 324, white, 1),           # its tile on "Pergi ke mana?"
     "ekspedisi": ("w_panel_kenyir", 225, 96, 610, 142, white, 3, 9),         # the panel's title
     "jom2": ("start_news2", 720, 640, 840, 672, dark, 2),                    # "Jom main" on the taller news card
+    "news_nanti": ("start_news3", 722, 820, 768, 830, white, 1),             # "Nanti" on a news card that sells something
     # setup panel: the way back out, and the baits under the names they carry in the worlds
     "balik_darat": ("w_kenyir_setup", 420, 622, 560, 652, white, 3),
     "kembali_bot": ("w_semporna_setup", 420, 622, 575, 652, white, 3),

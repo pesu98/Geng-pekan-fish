@@ -1289,6 +1289,7 @@ START_FRAMES = [   # sample -> step and the button to click, in px (1620 x 911);
     ("start_title", ("title", (810, 598))),
     ("start_news", ("news", (780, 818))),
     ("start_news2", ("news", (780, 658))),
+    ("start_news3", ("news", (745, 825))),           # 2026-12-15: the gold button sells ("Ke Butik Pekan"): "Nanti" beside it
     ("start_pergi2", ("menu", (1044, 236))),
     ("start_town", ("town", (1564, 854))),
     ("start_town2", ("town", (1564, 854))),          # another corner of the town: an icon sits where the depth gauge's marker does

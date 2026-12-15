@@ -1373,6 +1373,12 @@ def find_start(frame):
     for g in _boxes(frame, _gold, (0.40, 0.66, 0.60, 0.96), 0.05, 0.035, 0.6):
         if max(find_label(frame, n, g)[0] for n in ("jom", "jom2")) >= 0.7:
             return "START", {"step": "news", "go": _mid(g), "say": "Jom main"}
+    # a news card whose gold button leads somewhere else ("Ke Butik Pekan"): "Nanti" beside it closes the card
+    if "news_nanti" in _labels():
+        for g in _boxes(frame, _gold, (0.40, 0.66, 0.66, 0.96), 0.05, 0.035, 0.6):
+            sc, x, y = find_label(frame, "news_nanti", (g[0] - 0.08 * W, g[1], g[0], g[3]), dark=False)
+            if sc >= 0.85:
+                return "START", {"step": "news", "go": (x, y), "say": "Nanti"}
     return None
 
 
