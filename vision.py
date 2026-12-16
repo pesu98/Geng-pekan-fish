@@ -874,14 +874,16 @@ def _picked(frame, xy, half_w, half_h):
 
 def _lit(frame, xy, half_w, half_h):
     """True when the tile / chip around xy is the chosen one in the wide setup panel:
-    its background is lit teal (about 37, 98, 86), the others stay dark green (37, 71, 62)."""
+    its background is lit teal (about 37, 98, 86), the others stay dark green (37, 71, 62; 43, 81, 70
+    under the mouse). The red of both wanders (55, 101, 90 and 46, 73, 64 on 2026-12-16, sample
+    w_mekong_setup3), so it is mostly the green that tells them apart."""
     x, y = int(xy[0]), int(xy[1])
     a = frame[max(0, y - half_h):y + half_h, max(0, x - half_w):x + half_w].astype(np.int16).reshape(-1, 3)
     a = a[a.max(axis=1) < 150]                        # leave the white text out
     if len(a) < 20:
         return False
     r, g, _ = np.median(a, axis=0)
-    return bool(g >= 88 and g - r >= 48)
+    return bool(g >= 88 and g - r >= 40)
 
 
 def _starts_word(frame, name, x, y):

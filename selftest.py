@@ -414,6 +414,9 @@ TRIP_FRAMES += [   # two days on: no Kembung Hidup, so every chip after it sits 
     ("trip_setup3", "SETUP", [("start", 0.671, 0.699), ("close", 0.281, 0.701)], {"tile_on": True, "bait_on": None}),
     ("trip_setup3_scrolled", "SETUP", [("start", 0.671, 0.699)], {"tile_on": True, "bait_on": "kepala"}),
 ]
+TRIP_FRAMES += [   # 2026-12-16: the same panel drawn with more red in it; Dasar and Udang Sungai are the chosen ones
+    ("w_mekong_setup3", "SETUP", [("start", 0.671, 0.699), ("ashore", 0.302, 0.699)], {"tile_on": True, "bait_on": "udang_hidup"}),
+]
 WIDE_BAITS = {"trip_setup2": {"udang_hidup", "udang_kecil", "sotong", "kembung", "tamban", "cacing"},
               "trip_setup2_scrolled": {"tamban", "cacing", "ketam", "kepala", "ara", "kelapa"},
               "trip_setup_nobait": {"ara", "kelapa"},
